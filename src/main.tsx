@@ -1,0 +1,349 @@
+import {StrictMode,useEffect,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {Activity,ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,BookOpen,BrainCircuit,Building2,CalendarDays,ChartNoAxesCombined,ChevronDown,ChevronRight,CircleHelp,Database,Download,FileText,FlaskConical,GraduationCap,House,Info,Layers3,Lightbulb,MapPin,Menu,Printer,RotateCcw,Search,Settings,SlidersHorizontal,TriangleAlert,Users,Wrench,X} from 'lucide-react'
+import type {LucideIcon} from 'lucide-react'
+import type {ReactNode} from 'react'
+import {defaultWeights,defaults,criteria,detect,initialLimits,levels,localRepository,observations,places,rank,regions,resources,source,summarize,validate,years} from './domain'
+import type {Filters,Row,Weights} from './domain'
+import {Bars,BrazilMap,Donut,Lines,number,pct} from './charts'
+import './style.css'
+
+const routes = [
+  ['/', 'Panorama', House, 'Panorama Educacional', 'Acompanhe os principais indicadores e tendências da educação.'],
+  ['/territorios','Territórios',MapPin,'Inteligência Territorial','Compare indicadores entre regiões, estados e municípios.'],
+  ['/estudantes','Estudantes',Users,'Estudantes','Explore o perfil agregado e a permanência estudantil.'],
+  ['/cursos','Cursos e Escolas',GraduationCap,'Cursos e Escolas','Explore a oferta educacional por nível e modalidade.'],
+  ['/instituicoes','Instituições',Building2,'Instituições de Ensino','Consulte e compare instituições em recortes compatíveis.'],
+  ['/infraestrutura','Infraestrutura',Wrench,'Infraestrutura Educacional','Analise a disponibilidade de recursos educacionais por território.'],
+  ['/indicadores','Indicadores',BarChart3,'Indicadores Educacionais','Acompanhe definições, séries históricas e diferenças territoriais.'],
+  ['/inteligencia','Inteligência',BrainCircuit,'Inteligência e Mineração','Identifique indicadores críticos com regras transparentes.'],
+  ['/simulador','Simulador',SlidersHorizontal,'Simulador de Decisões','Compare prioridades sob diferentes pesos de decisão.'],
+  ['/recomendacoes','Recomendações',Lightbulb,'Central de Recomendações','Consulte prioridades, fatores e próximas ações sugeridas.'],
+  ['/relatorios','Relatórios',FileText,'Relatórios','Revise e exporte os indicadores do recorte selecionado.'],
+  ['/configuracoes','Administração',Settings,'Administração','Consulte a origem, a qualidade e os parâmetros da demonstração.'],
+] as const
+const profiles = ['Gestor público','Instituição de ensino','Pesquisador','Sociedade','Administração']
+const navGroups = [['VISÃO GERAL',0,6],['APOIO À DECISÃO',6,10],['GESTÃO',10,12]] as const
+const valid = validate(observations)
+const ageLabels = ['0–14 anos','15–17 anos','18–24 anos','25 anos ou mais']
+const scopeName = (f:Filters)=>[f.city,f.uf,f.region].filter(Boolean).join(' · ') || 'Brasil'
+const signed = (value:number,digits=1)=>(value>0?'+':'')+number(value,digits)
+function Select({label,value,options,onChange}:{label:string;value:string|number;options:(string|number|[string|number,string])[];onChange:(value:string)=>void}) {
+  return <label className="field"><span>{label}</span><span className="select-wrap"><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{options.map(item=>{
+    const [id,name]=Array.isArray(item)?item:[item,item]
+    return <option key={id} value={id}>{name}</option>
+  })}</select><ChevronDown size={14}/></span></label>
+}
+function Panel({title,sub,icon:Icon,action,children,className=''}:{title:string;sub?:string;icon?:LucideIcon;action?:ReactNode;children:ReactNode;className?:string}) {
+  return <section className={'panel '+className}><div className="panel-heading"><div><h2>{Icon&&<Icon size={17}/>} {title}</h2>{sub&&<p>{sub}</p>}</div>{action}</div>{children}</section>
+}
+function Badge({children,tone='green'}:{children:ReactNode;tone?:string}){return <span className={'badge '+tone}>{children}</span>}
+function Metric({label,value,icon:Icon,color,detail,positive,direction}:{label:string;value:string;icon:LucideIcon;color:string;detail:string;positive?:boolean;direction?:'up'|'down'}){
+  return <article className="metric"><div className="metric-top"><span className={'metric-icon '+color}><Icon size={20}/></span><span>{label}</span></div><strong>{value}</strong><small className={positive===undefined?'':positive?'good':'poor'}>{direction==='up'&&<ArrowUpRight size={14}/>}{direction==='down'&&<ArrowDownRight size={14}/>}{detail}</small></article>
+}
+function Table({heads,children}:{heads:string[];children:ReactNode}) {
+  return <div className="table-wrap" tabIndex={0} role="region" aria-label="Tabela de dados"><table><thead><tr>{heads.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>
+}
+function Empty({children='Nenhum resultado para este recorte.'}:{children?:ReactNode}){return <div className="empty"><Info size={21}/><p>{children}</p></div>}
+function csv(name:string, rows:(string|number|null)[][]){
+  const data=rows.map(row=>row.map(value=>'"'+String(value??'N/D').replaceAll('"','""')+'"').join(';')).join('\r\n')
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+data],{type:'text/csv;charset=utf-8'}))
+  const link=document.createElement('a');link.href=url;link.download=name+'.csv';link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function exportRows(rows:Row[],f:Filters) {
+  csv('nexoedu-indicadores',[[source,'Dados simulados','Cobertura parcial',f.year,scopeName(f),f.level||'Todos os níveis'],
+    ['Instituição','Região','UF','Município','Nível','Curso','Matrículas','Evasão (%)','Retenção (%)','Desempenho (%)',...resources],
+    ...rows.map(r=>{const m=summarize([r]);return [r.institution,r.region,r.uf,r.city,r.level,r.course,r.enrolled,m.dropout.value,m.retained.value,m.performance.value,...r.infrastructure.map(x=>x?'Disponível':'Indisponível')]})])
+}
+function Metrics({rows,prior}:{rows:Row[];prior:Row[]}){
+  const m=summarize(rows),p=summarize(prior)
+  const change=p.enrolled?(m.enrolled-p.enrolled)/p.enrolled*100:null
+  const delta=m.dropout.value!==null&&p.dropout.value!==null?m.dropout.value-p.dropout.value:null
+  return <div className="metrics">
+    <Metric label="Matrículas" value={number(m.enrolled)} icon={GraduationCap} color="blue" detail={change===null?'Total do recorte':signed(change)+'% vs. ano anterior'} positive={change===null?undefined:change>=0} direction={change===null||change===0?undefined:change>0?'up':'down'}/>
+    <Metric label="Instituições" value={number(m.units)} icon={Building2} color="sky" detail="Unidades na amostra"/>
+    <Metric label="Taxa de evasão" value={pct(m.dropout.value)} icon={ChartNoAxesCombined} color="mint" detail={delta===null?'Coorte anual simulada':signed(delta)+' p.p. vs. ano anterior'} positive={delta===null?undefined:delta<=0} direction={delta===null||delta===0?undefined:delta>0?'up':'down'}/>
+    <Metric label="Taxa de retenção" value={pct(m.retained.value)} icon={Users} color="purple" detail="Coorte anual simulada"/>
+  </div>
+}
+function Trend({f,kind='enrolled'}:{f:Filters;kind?:'enrolled'|'dropout'|'retained'|'performance'}){
+  const names=f.level?[f.level]:kind==='enrolled'||kind==='performance'?[...levels]:['Todos os níveis']
+  const values=years.filter(y=>y<=f.year)
+  return <Lines labels={values.map(String)} unit={kind==='enrolled'?'':'%'} series={names.map(name=>({name,data:values.map(year=>{
+    const m=summarize(localRepository.read({...f,year,level:name==='Todos os níveis'?'':name}))
+    return kind==='enrolled'?m.enrolled:m[kind].value
+  })}))}/>
+}
+function Dashboard({f,rows,prior,go,limits,canAnalyze}:{f:Filters;rows:Row[];prior:Row[];go:(path:string)=>void;limits:typeof initialLimits;canAnalyze:boolean}){
+  const m=summarize(rows)
+  const alerts=detect(rows,prior,limits)
+  const critical=alerts.filter(a=>a.name==='Evasão elevada').length
+  return <>
+    <Metrics rows={rows} prior={prior}/>
+    <div className="split-major">
+      <Panel title="Evolução das matrículas" sub="Série histórica por nível de ensino" action={<Badge tone="neutral"><CalendarDays size={13}/> 2022–{f.year}</Badge>}><Trend f={f}/></Panel>
+      <Panel title="Distribuição das matrículas" sub="Participação por nível de ensino"><Donut items={levels.map(level=>({name:level,value:summarize(rows.filter(row=>row.level===level)).enrolled}))} center={number(m.enrolled)} caption="matrículas"/></Panel>
+    </div>
+    {canAnalyze&&<div className="split-even">
+      <Panel title="Inteligência NexoEdu" sub="Análise do recorte selecionado" icon={Lightbulb} className="insight">
+        <div className="insight-body"><span className="insight-icon"><BrainCircuit size={24}/></span><div><strong>{critical?critical+' instituições com evasão elevada':'Acompanhe os sinais de permanência'}</strong><p>{critical?'A taxa de evasão dessas unidades ultrapassou o limiar demonstrativo de '+limits.dropout+'%.':'Consulte as regras e as evidências da análise exploratória.'}</p><button className="text-action" onClick={()=>go('/inteligencia')}>Explorar análise <ArrowRight size={15}/></button></div></div>
+      </Panel>
+      <Panel title="Alertas e destaques" sub={'Regras demonstrativas · '+f.year} icon={TriangleAlert}>
+        {[['Evasão elevada','red'],['Retenção elevada','amber']].map(([name,tone])=><button className={'alert-row '+tone} key={name} onClick={()=>go('/inteligencia?regra='+encodeURIComponent(name))}><TriangleAlert size={16}/><span>{name}</span><b>{alerts.filter(a=>a.name===name).length}</b><ChevronRight size={16}/></button>)}
+      </Panel>
+    </div>}
+  </>
+}
+function Territory({f,rows,set}:{f:Filters;rows:Row[];set:(f:Filters)=>void}){
+  const stateItems=places.map(([_,uf])=>({name:uf,value:summarize(rows.filter(r=>r.uf===uf)).dropout.value}))
+  const regionItems=regions.map(name=>({name,value:summarize(rows.filter(r=>r.region===name)).dropout.value})).sort((a,b)=>(b.value??-1)-(a.value??-1))
+  const scopedPlaces=f.uf?[...new Set(rows.map(r=>r.city))]:places.filter(p=>!f.region||p[0]===f.region).map(p=>p[1])
+  const pick=(name:string)=>{
+    if(f.uf && scopedPlaces.includes(name) && name!==f.uf) set({...f,city:name})
+    else {const place=places.find(p=>p[1]===name);if(place)set({...f,region:place[0],uf:name,city:''})}
+  }
+  return <><div className="split-major">
+    <Panel title="Taxa de evasão por estado" sub="Selecione uma UF com cobertura na amostra"><BrazilMap items={stateItems} onSelect={pick}/><div className="map-key"><span>5%</span><i/><span>20%</span><span className="dot muted-dot"/> Sem dados</div></Panel>
+    <Panel title="Evasão por região" sub="Taxa ponderada pela coorte"><Bars items={regionItems} onSelect={region=>set({...f,region,uf:'',city:''})}/><div className="territory-total"><span>Evasão no recorte</span><strong>{pct(summarize(rows).dropout.value)}</strong></div></Panel>
+  </div>
+  <Panel title={f.uf?'Detalhamento por município':'Comparação por UF'} sub="Selecione um território para detalhar o recorte">
+    <Table heads={['Território','Instituições','Matrículas','Evasão','Retenção']}>{scopedPlaces.map(name=>{
+      const m=summarize(rows.filter(r=>f.uf?r.city===name:r.uf===name))
+      return <tr key={name}><td><button className="text-action" onClick={()=>pick(name)}>{name} <ChevronRight size={13}/></button></td><td>{m.units}</td><td>{number(m.enrolled)}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td></tr>
+    })}</Table>
+  </Panel></>
+}
+function Students({f,rows,prior}:{f:Filters;rows:Row[];prior:Row[]}){
+  const m=summarize(rows)
+  return <><Metrics rows={rows} prior={prior}/><div className="split-even">
+    <Panel title="Perfil por faixa etária" sub="Distribuição agregada das matrículas"><Donut items={ageLabels.map((name,i)=>({name,value:rows.reduce((a,r)=>a+r.age[i],0)}))} center={number(m.enrolled)} caption="matrículas"/></Panel>
+    <Panel title="Evolução da evasão" sub="Percentual da coorte anual"><Trend f={f} kind="dropout"/></Panel></div>
+    <Panel title="Permanência por nível" sub="Permanência operacional corresponde à parcela da coorte que não evadiu."><Table heads={['Nível','Matrículas','Permanência','Evasão','Retenção']}>{levels.filter(l=>!f.level||f.level===l).map(l=>{
+      const s=summarize(rows.filter(r=>r.level===l))
+      return <tr key={l}><td>{l}</td><td>{number(s.enrolled)}</td><td>{pct(s.dropout.value===null?null:100-s.dropout.value)}</td><td>{pct(s.dropout.value)}</td><td>{pct(s.retained.value)}</td></tr>
+    })}</Table></Panel></>
+}
+function Entities({rows,course}:{rows:Row[];course:boolean}){
+  const [query,setQuery]=useState('')
+  const [modality,setModality]=useState('')
+  const [sort,setSort]=useState('nome')
+  const [selected,setSelected]=useState<string[]>([])
+  const [problem,setProblem]=useState('')
+  const [detail,setDetail]=useState<Row|null>(null)
+  const found=rows.filter(r=>(!modality||r.modality===modality)&&[r.institution,r.city,r.course,r.uf].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>sort==='nome'?(course?a.course.localeCompare(b.course):a.institution.localeCompare(b.institution)):sort==='matriculas'?b.enrolled-a.enrolled:(summarize([b]).dropout.value??-1)-(summarize([a]).dropout.value??-1))
+  const compared=rows.filter(r=>selected.includes(r.id))
+  const currentDetail=detail?rows.find(r=>r.id===detail.id):null
+  const toggle=(row:Row)=>{
+    setProblem('')
+    if(selected.includes(row.id)){setSelected(selected.filter(id=>id!==row.id));return}
+    if(compared.length===2){setProblem('Remova uma unidade para selecionar outra.');return}
+    if(compared.some(r=>r.level!==row.level)){setProblem('Selecione duas unidades do mesmo nível de ensino.');return}
+    setSelected([...compared.map(r=>r.id),row.id])
+  }
+  return <>
+    <div className="metrics">
+      <Metric label={course?'Ofertas de curso':'Instituições'} value={number(rows.length)} icon={course?BookOpen:Building2} color="blue" detail="Unidades na amostra"/>
+      {levels.map((l,i)=><Metric key={l} label={l} value={number(rows.filter(r=>r.level===l).length)} icon={GraduationCap} color={['sky','mint','purple'][i]} detail="Unidades no recorte"/>)}
+    </div>
+    <Panel title={course?'Oferta de cursos':'Catálogo de instituições'} sub="Selecione duas unidades do mesmo nível para comparar.">
+      <div className="table-toolbar"><label className="search"><Search size={17}/><input aria-label="Buscar por nome ou município" placeholder="Buscar por nome ou município" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      {course&&<Select label="Modalidade" value={modality} options={[[ '', 'Todas'],'Presencial','Híbrida']} onChange={setModality}/>}
+      <Select label="Ordenar por" value={sort} options={[[ 'nome','Nome'],['matriculas','Matrículas'],['evasao','Evasão']]} onChange={setSort}/></div>
+      {problem&&<p className="validation" role="alert">{problem}</p>}
+      {!!compared.length&&<div className="compare"><strong>Comparação · {compared.length}/2 unidades</strong><button className="text-action" onClick={()=>{setSelected([]);setProblem('')}}>Limpar seleção</button></div>}
+      {compared.length===2&&<Table heads={['Unidade','Matrículas','Evasão','Retenção','Desempenho']}>{compared.map(r=>{const m=summarize([r]);return <tr key={r.id}><td>{course?r.course+' · ':''}{r.institution}</td><td>{number(r.enrolled)}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td><td>{pct(m.performance.value)}</td></tr>})}</Table>}
+      {currentDetail&&<div className="detail"><button className="icon-button close-detail" onClick={()=>setDetail(null)} aria-label="Fechar detalhes"><X size={18}/></button><strong>{currentDetail.institution}</strong><p>{currentDetail.course} · {currentDetail.modality} · Rede {currentDetail.network.toLowerCase()}</p><p>{currentDetail.city}/{currentDetail.uf} · {currentDetail.year} · {source}</p><p>{number(currentDetail.enrolled)} matrículas · {pct(summarize([currentDetail]).dropout.value)} de evasão · {pct(summarize([currentDetail]).retained.value)} de retenção</p></div>}
+      {found.length?<Table heads={['Comparar',course?'Curso / Instituição':'Instituição','Nível','Município / UF','Matrículas','Evasão']}>{found.map(r=><tr key={r.id}><td><input type="checkbox" aria-label={'Comparar '+r.institution} checked={selected.includes(r.id)} onChange={()=>toggle(r)}/></td><td><button className="text-action" onClick={()=>setDetail(r)}>{course?r.course:r.institution}</button>{course&&<small className="cell-note">{r.institution} · {r.modality}</small>}</td><td><Badge tone={r.level==='Básico'?'neutral':r.level==='Superior'?'purple':'green'}>{r.level}</Badge></td><td>{r.city} / {r.uf}</td><td>{number(r.enrolled)}</td><td>{pct(summarize([r]).dropout.value)}</td></tr>)}</Table>:<Empty/>}
+    </Panel>
+  </>
+}
+function Infra({rows}:{rows:Row[]}){
+  const m=summarize(rows)
+  return <><div className="metrics">{resources.map((r,i)=><Metric key={r} label={r} value={pct(m.infrastructure[i])} icon={[Activity,Layers3,FlaskConical,BookOpen][i]} color={['blue','sky','mint','purple'][i]} detail={m.units+' instituições observadas'}/>)}</div>
+    <div className="split-even"><Panel title="Disponibilidade de recursos" sub="Instituições com o recurso sobre instituições observadas"><Bars items={resources.map((name,i)=>({name,value:m.infrastructure[i]}))}/></Panel>
+    <Panel title="Cobertura de infraestrutura" sub="Quantidade de recursos disponíveis por instituição"><Donut items={[4,3,2,1,0].map(n=>({name:n+' recursos',value:rows.filter(r=>r.infrastructure.filter(Boolean).length===n).length}))} center={number(m.units)} caption="instituições"/></Panel></div>
+    <Panel title="Recursos por território"><Table heads={['Região','Cobertura',...resources]}>{regions.filter(r=>rows.some(x=>x.region===r)).map(r=>{const s=summarize(rows.filter(x=>x.region===r));return <tr key={r}><td>{r}</td><td>{s.units} unidades</td>{s.infrastructure.map((value,i)=><td key={i}>{pct(value)}</td>)}</tr>})}</Table></Panel></>
+}
+function Indicators({rows,prior,f}:{rows:Row[];prior:Row[];f:Filters}){
+  const m=summarize(rows)
+  return <><Metrics rows={rows} prior={prior}/><div className="split-even"><Panel title="Evasão e evolução temporal" sub="Taxa da coorte anual"><Trend f={f} kind="dropout"/></Panel>
+    <Panel title="Evasão por território" sub="Comparação entre regiões"><Bars items={regions.map(name=>({name,value:summarize(rows.filter(r=>r.region===name)).dropout.value}))}/></Panel></div>
+    <div className="split-even"><Panel title="Evolução da retenção"><Trend f={f} kind="retained"/></Panel><Panel title="Desempenho percentual por nível" sub="Séries de avaliações sintéticas independentes"><Trend f={f} kind="performance"/></Panel></div>
+    <Panel title="Catálogo de indicadores"><Table heads={['Indicador','Definição e unidade','Cobertura']}>
+      <tr><td>Matrículas</td><td>Soma das matrículas observadas, em registros</td><td>{m.units} unidades</td></tr>
+      <tr><td>Evasão</td><td>Evadidos divididos pela coorte anual, em %</td><td>{m.dropout.coverage} coortes</td></tr>
+      <tr><td>Retenção</td><td>Estudantes que excederam a duração esperada divididos pela coorte anual, em %</td><td>{m.retained.coverage} coortes</td></tr>
+      <tr><td>Desempenho</td><td>Resultado percentual sintético ponderado pelas matrículas, calculado por nível</td><td>{f.level?m.performance.coverage+' unidades':levels.map(l=>l+': '+summarize(rows.filter(r=>r.level===l)).performance.coverage).join(' · ')}</td></tr>
+    </Table></Panel></>
+}
+function Intelligence({rows,prior,limits,go,focus}:{rows:Row[];prior:Row[];limits:typeof initialLimits;go:(p:string)=>void;focus:string}){
+  const alerts=detect(rows,prior,limits)
+  const names=['Evasão elevada','Crescimento da evasão','Retenção elevada','Desempenho baixo']
+  const [filter,setFilter]=useState(focus)
+  useEffect(()=>setFilter(focus),[focus])
+  const filtered=alerts.filter(a=>!filter||a.name===filter)
+  return <><div className="metrics">{names.map((name,i)=><Metric key={name} label={name} value={number(alerts.filter(a=>a.name===name).length)} icon={[TriangleAlert,ChartNoAxesCombined,Users,Activity][i]} color={['blue','sky','mint','purple'][i]} detail="Ocorrências no recorte"/>)}</div>
+    <Panel title="Alertas por regra" sub="Os limiares são parâmetros ilustrativos." action={<button className="primary" onClick={()=>go('/simulador')}>Avaliar prioridades <ArrowRight size={16}/></button>}>
+      <div className="table-toolbar"><Select label="Regra" value={filter} options={[[ '', 'Todas'],...names]} onChange={setFilter}/></div>
+      {filtered.length?<div className="stack">{filtered.map(a=><details className="disclosure" key={a.row.id+a.name}><summary><span><strong>{a.name}</strong><small>{a.row.institution} · {a.row.level}</small></span><Badge tone="amber">{number(a.value,1)} {a.unit}</Badge></summary><div className="disclosure-body"><p>Limiar da regra: {a.direction} {a.limit} {a.unit} · {a.name==='Crescimento da evasão'?(a.row.year-1)+'–':''}{a.row.year} · {number(a.row.enrolled)} matrículas na coorte atual.</p><p>{a.action}</p><p>{source} · Cobertura parcial.</p></div></details>)}</div>:<Empty>Nenhum alerta para este recorte e regra.</Empty>}
+    </Panel></>
+}
+type Scenario = {a:Weights;b:Weights}
+const scenarioDefaults:Scenario={a:defaultWeights,b:[20,50,30]}
+function decision(rows:Row[], level:string, weights:Weights){
+  try {return {data:rank(rows.filter(r=>r.level===level),weights),error:''}}
+  catch(error){return {data:null,error:(error as Error).message}}
+}
+function Simulator({rows,f,level,setLevel,scenario,setScenario,go}:{rows:Row[];f:Filters;level:string;setLevel:(l:string)=>void;scenario:Scenario;setScenario:(s:Scenario)=>void;go:(p:string)=>void}){
+  const a=decision(rows,level,scenario.a), b=decision(rows,level,scenario.b)
+  const matches=new Map(b.data?.ordered.map(item=>[item.row.id,item]))
+  const [active,setActive]=useState<'a'|'b'>('a')
+  const exportScenario=()=>csv('nexoedu-cenarios',[[source,'Dados simulados',f.year,scopeName(f),level],
+    ['Critérios',...criteria],['Pesos A',...scenario.a],['Pesos B',...scenario.b],['Instituição','Posição A','Pontuação A','Posição B','Pontuação B','Contribuição evasão A','Contribuição retenção A','Contribuição desempenho A','Contribuição evasão B','Contribuição retenção B','Contribuição desempenho B'],
+    ...rows.filter(r=>r.level===level).map(r=>{const x=a.data?.ordered.find(i=>i.row.id===r.id),y=matches.get(r.id);return [r.institution,x?.position??null,x?.score??null,y?.position??null,y?.score??null,...(x?.contributions??[null,null,null]),...(y?.contributions??[null,null,null])]})])
+  return <div className="decision-grid">
+    <Panel title="Configurar cenários" sub="Defina pesos para os mesmos critérios nos cenários A e B.">
+      <Select label="Nível de comparação" value={level} options={f.level?[f.level]:[...levels]} onChange={setLevel}/>
+      <div className="segment" aria-label="Cenário editado">{(['a','b'] as const).map(key=><button key={key} aria-pressed={key===active} onClick={()=>setActive(key)}>Cenário {key.toUpperCase()}</button>)}</div>
+      {criteria.map((name,i)=><label className="slider" key={name}><span>{name}<b>{scenario[active][i]}</b></span><input type="range" min="0" max="100" value={scenario[active][i]} onChange={e=>{const next=[...scenario[active]] as Weights;next[i]=Number(e.target.value);setScenario({...scenario,[active]:next})}}/></label>)}
+      <button className="secondary full" onClick={()=>setScenario(scenarioDefaults)}><RotateCcw size={16}/> Restaurar pesos</button>
+      <p className="muted note">Pontuação = média ponderada dos critérios ativos, em escala de 0 a 100. Valores maiores indicam maior prioridade no cenário.</p>
+    </Panel>
+    <div className="stack">
+      <Panel title="Comparação de prioridades" sub={level+' · '+scopeName(f)+' · '+f.year} action={<button className="secondary" onClick={exportScenario} disabled={!!(a.error||b.error)}><Download size={16}/> CSV</button>}>
+        {a.error&&<p className="validation" role="alert">Cenário A · {a.error}</p>}{b.error&&<p className="validation" role="alert">Cenário B · {b.error}</p>}
+        {(a.data?.ordered.length||b.data?.ordered.length)?<Table heads={['Instituição','Posição A','Pontos A','Posição B','Pontos B','Δ posição','Δ pontos']}>
+          {[...new Set([...(a.data?.ordered??[]).map(x=>x.row.id),...matches.keys()])].map(id=>{const x=a.data?.ordered.find(i=>i.row.id===id);const y=matches.get(id);const row=(x??y)!.row
+            return <tr key={id}><td><details><summary>{row.institution}</summary><small>{[['A',x],['B',y]].map(([label,item])=>typeof item==='object'?label+' · '+item.contributions.map((c,i)=>criteria[i]+' '+number(c,2)).join(' / '):'').filter(Boolean).join(' • ')}</small></details></td><td>{x?x.position+(x.tied?' (empate)':''):'N/D'}</td><td>{number(x?.score??null,2)}</td><td>{y?y.position+(y.tied?' (empate)':''):'N/D'}</td><td>{number(y?.score??null,2)}</td><td>{x&&y?signed(x.position-y.position,0):'N/D'}</td><td>{x&&y?signed(y.score-x.score,2):'N/D'}</td></tr>
+          })}</Table>:<Empty>Sem alternativas elegíveis. Verifique o recorte e os pesos.</Empty>}
+        {([['A',a],['B',b]] as const).map(([name,s])=>!!s.data?.excluded.length&&<details className="note" key={name}><summary>Cenário {name} · {s.data.excluded.length} sem indicador em critério ativo</summary>{s.data.excluded.map(r=><p key={r.id}>{r.institution}</p>)}</details>)}
+      </Panel>
+      <Panel title="Recomendações do cenário" icon={Lightbulb} className="insight"><button className="primary" disabled={!!(active==='a'?a.error:b.error)} onClick={()=>go('/recomendacoes?cenario='+active)}>Abrir recomendações do cenário {active.toUpperCase()} <ArrowRight size={16}/></button></Panel>
+    </div>
+  </div>
+}
+function Recommendations({rows,f,level,scenario,keyName,limits,go}:{rows:Row[];f:Filters;level:string;scenario:Scenario;keyName:'a'|'b';limits:typeof initialLimits;go:(p:string)=>void}){
+  const weights=scenario[keyName]
+  const {data,error}=decision(rows,level,weights)
+  const evidence=detect(rows,localRepository.read({...f,year:f.year-1}),limits)
+  return <div className="split-major">
+    <Panel title="Prioridades do cenário" sub={level+' · '+scopeName(f)+' · '+f.year} action={<Badge>Cenário {keyName.toUpperCase()}</Badge>}>
+      {error&&<p className="validation">{error}</p>}
+      {data?.ordered.length?<div className="stack">{data.ordered.map(item=>{
+        const signals=evidence.filter(a=>a.row.id===item.row.id)
+        const gaps=resources.filter((_,i)=>!item.row.infrastructure[i])
+        return <details className="disclosure" key={item.row.id}><summary><span><strong>{item.position}. {item.row.institution}</strong><small>{item.row.city}/{item.row.uf} · {item.row.level}{item.tied?' · Empate':''}</small></span><Badge>{number(item.score,2)} pontos</Badge></summary>
+          <div className="disclosure-body"><p>{item.contributions.map((c,i)=>criteria[i]+': '+number(c,2)+' pontos').join(' · ')}</p>
+          <ul>{signals.map(a=><li key={a.name}>{a.name} ({number(a.value,1)} {a.unit}, regra {a.direction} {a.limit} {a.unit}). {a.action}</li>)}
+          {!!gaps.length&&<li>Verificar a necessidade de {gaps.join(', ').toLowerCase()} antes de planejar investimentos.</li>}
+          {!signals.length&&!gaps.length&&<li>Monitorar o próximo período e revisar os fatores de maior peso no cenário.</li>}</ul>
+          <p>{number(item.row.enrolled)} matrículas · {f.year} · {source}</p></div></details>
+      })}</div>:<Empty>Nenhuma instituição elegível neste cenário.</Empty>}
+    </Panel>
+    <Panel title="Critérios do cenário" icon={SlidersHorizontal}><Bars items={criteria.map((name,i)=>({name,value:weights[i]}))} unit=""/><p className="note muted">A ordem expressa prioridades para investigação. A base sintética tem cobertura parcial. A eficácia das ações exige avaliação independente.</p><button className="secondary" onClick={()=>go('/simulador')}><ArrowLeft size={16}/> Voltar ao simulador</button></Panel>
+  </div>
+}
+function Reports({f,rows,prior}:{f:Filters;rows:Row[];prior:Row[]}){
+  return <><div className="report-actions"><button className="secondary" onClick={()=>window.print()}><Printer size={17}/> Imprimir resumo</button><button className="primary" onClick={()=>exportRows(rows,f)}><Download size={17}/> Exportar CSV</button></div>
+    <Panel title="Resumo educacional" sub={[scopeName(f),f.level||'Todos os níveis',f.year,source].join(' · ')} className="report">
+      <p className="report-copy">Dados simulados com cobertura parcial. O resumo considera {rows.length} instituições no recorte. As taxas de evasão e retenção usam as coortes anuais elegíveis.</p>
+      <Metrics rows={rows} prior={prior}/><Trend f={f} kind="dropout"/>
+      <Table heads={['Nível','Matrículas','Instituições','Evasão','Retenção','Desempenho (%)']}>{levels.filter(l=>!f.level||l===f.level).map(l=>{const m=summarize(rows.filter(r=>r.level===l));return <tr key={l}><td>{l}</td><td>{number(m.enrolled)}</td><td>{m.units}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td><td>{number(m.performance.value,1)}</td></tr>})}</Table>
+    </Panel></>
+}
+function Administration({profile,setProfile,limits,setLimits}:{profile:string;setProfile:(p:string)=>void;limits:typeof initialLimits;setLimits:(x:typeof initialLimits)=>void}){
+  const [tab,setTab]=useState('Catálogo de fontes')
+  const descriptions=['Planejamento, cenários e relatórios.','Oferta, recursos e comparação entre unidades.','Séries históricas, metadados e exportação.','Análises agregadas e evolução territorial.','Qualidade da base e limiares demonstrativos.']
+  return <Panel title="Configuração da demonstração" sub="Preferências da sessão e qualidade dos dados locais.">
+    <div className="segment">{['Catálogo de fontes','Perfis de acesso','Parâmetros'].map(name=><button key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>
+    {tab==='Catálogo de fontes'&&<Table heads={['Fonte','Período','Cobertura','Qualidade']}><tr><td>{source}<small className="cell-note">Fixtures locais determinísticas</small></td><td>2022–2026</td><td>{places.length} UFs · {observations.length} observações</td><td><Badge tone={valid?'green':'red'}>{valid?'Validação aprovada':'Falha na validação'}</Badge></td></tr></Table>}
+    {tab==='Perfis de acesso'&&<div className="stack">{profiles.map((p,i)=><button key={p} className="profile-row" onClick={()=>setProfile(p)}><Users size={18}/><span><strong>{p}</strong><small>{descriptions[i]}</small></span>{p===profile&&<Badge>Selecionado</Badge>}</button>)}<p className="muted">Os perfis ajustam a visualização demonstrativa. A sessão não exige autenticação.</p></div>}
+    {tab==='Parâmetros'&&<><div className="parameter-grid">{([['dropout','Evasão (%)'],['growth','Crescimento anual (p.p.)'],['retention','Retenção (%)'],['performance','Desempenho (%)']] as const).map(([key,label])=><label key={key} className="field"><span>{label}</span><input type="number" min="0" max="100" value={limits[key]} onChange={e=>setLimits({...limits,[key]:Math.max(0,Math.min(100,Number(e.target.value)))})}/></label>)}</div><button className="secondary" onClick={()=>setLimits(initialLimits)}><RotateCcw size={16}/> Restaurar limiares</button></>}
+  </Panel>
+}
+const publicPaths=['/','/territorios','/estudantes','/indicadores']
+const institutionPaths=['/','/estudantes','/cursos','/instituicoes','/infraestrutura','/indicadores','/inteligencia','/simulador','/recomendacoes','/relatorios']
+const researcherPaths=routes.map(r=>r[0]).filter(r=>r!=='/configuracoes')
+function App(){
+  const [location,setLocation]=useState(window.location.pathname+window.location.search)
+  const [f,setFilters]=useState(defaults)
+  const [profile,setProfileState]=useState(profiles[0])
+  const [mobile,setMobile]=useState(false)
+  const [help,setHelp]=useState(false)
+  const [scenario,setScenario]=useState(scenarioDefaults)
+  const [level,setLevel]=useState<string>(levels[0])
+  const [limits,setLimits]=useState(initialLimits)
+  const [path,search]=location.split('?')
+  const params=new URLSearchParams(search)
+  const route=routes.find(r=>r[0]===path)
+  const allowed=profile==='Sociedade'?publicPaths:profile==='Instituição de ensino'?institutionPaths:profile==='Pesquisador'?researcherPaths:routes.map(r=>r[0])
+  const go=(next:string)=>{
+    if(window.location.pathname+window.location.search!==next)window.history.pushState(null,'',next)
+    setLocation(next);setMobile(false);window.scrollTo(0,0)
+  }
+  useEffect(()=>{
+    const pop=()=>{setLocation(window.location.pathname+window.location.search);setMobile(false)}
+    window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)
+  },[])
+  const changeProfile=(next:string)=>{
+    setProfileState(next)
+    if((next==='Sociedade'&&!publicPaths.includes(path))||(next==='Instituição de ensino'&&!institutionPaths.includes(path))||(next==='Pesquisador'&&path==='/configuracoes'))go('/')
+  }
+  const rows=localRepository.read(f),prior=localRepository.read({...f,year:f.year-1})
+  const placesInRegion=places.filter(p=>!f.region||p[0]===f.region)
+  const cities=placesInRegion.filter(p=>!f.uf||p[1]===f.uf).flatMap(p=>p.slice(2))
+  const decisionLevel=f.level||level
+  const page=()=>{
+    if(!route)return <Empty><button className="text-action" onClick={()=>go('/')}>Página indisponível. Voltar ao Panorama <ArrowRight size={15}/></button></Empty>
+    if(!allowed.includes(route[0]))return <Empty>Esta tela está fora do menu do perfil {profile}. Selecione outro perfil para continuar.</Empty>
+    switch(route[0]){
+      case '/':return <Dashboard f={f} rows={rows} prior={prior} go={go} limits={limits} canAnalyze={allowed.includes('/inteligencia')}/>
+      case '/territorios':return <Territory f={f} rows={rows} set={setFilters}/>
+      case '/estudantes':return <Students f={f} rows={rows} prior={prior}/>
+      case '/cursos':return <Entities key="courses" rows={rows} course/>
+      case '/instituicoes':return <Entities key="institutions" rows={rows} course={false}/>
+      case '/infraestrutura':return <Infra rows={rows}/>
+      case '/indicadores':return <Indicators rows={rows} prior={prior} f={f}/>
+      case '/inteligencia':return <Intelligence rows={rows} prior={prior} limits={limits} go={go} focus={params.get('regra')??''}/>
+      case '/simulador':return <Simulator rows={rows} f={f} level={decisionLevel} setLevel={setLevel} scenario={scenario} setScenario={setScenario} go={go}/>
+      case '/recomendacoes':return <Recommendations rows={rows} f={f} level={decisionLevel} scenario={scenario} keyName={params.get('cenario')==='b'?'b':'a'} limits={limits} go={go}/>
+      case '/relatorios':return <Reports rows={rows} f={f} prior={prior}/>
+      case '/configuracoes':return <Administration profile={profile} setProfile={changeProfile} limits={limits} setLimits={setLimits}/>
+    }
+  }
+  return <div className="app">
+    <a href="#conteudo" className="skip">Ir para o conteúdo</a>
+    {mobile&&<button className="scrim" onClick={()=>setMobile(false)} aria-label="Fechar menu"/>}
+    <aside className={'sidebar '+(mobile?'visible':'')}>
+      <a className="brand" href="/" onClick={e=>{e.preventDefault();go('/')}}><span className="brand-icon"><i/><i/><i/></span><span><strong>Nexo<em>Edu</em></strong><small>Inteligência Educacional</small></span></a>
+      <nav aria-label="Menu principal">{navGroups.map(([label,start,end])=>{
+        const items=routes.slice(start,end).filter(r=>allowed.includes(r[0]))
+        return items.length>0&&<div className="nav-group" key={label}><p>{label}</p>{items.map(([url,name,Icon])=><a key={url} className={path===url?'active':''} aria-current={path===url?'page':undefined} href={url} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(url)}}}><Icon size={18}/><span>{name}</span>{path===url&&<ChevronRight size={14} className="active-arrow"/>}</a>)}</div>
+      })}</nav>
+      <div className="sidebar-footer"><span className="status-dot"/><div><strong>Ambiente demonstrativo</strong><small>NexoEdu · v1.0</small></div></div>
+    </aside>
+    <div className="workspace">
+      <header className="topbar"><div className="breadcrumb"><button className="icon-button menu-toggle" aria-label="Abrir menu" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Menu size={22}/></button><House size={16}/><span>NexoEdu</span><ChevronRight size={14}/><strong>{route?.[1]??'Página indisponível'}</strong></div>
+        <div className="top-actions"><button className="icon-button help-button" onClick={()=>setHelp(!help)} aria-label="Sobre os dados" aria-expanded={help}><CircleHelp size={20}/></button><div className="profile-control"><div className="avatar">{profile.split(' ').slice(0,2).map(p=>p[0]).join('').toUpperCase()}</div><Select label="Perfil demonstrativo" value={profile} options={profiles} onChange={changeProfile}/></div></div>
+      </header>
+      {help&&<div className="help-popover" role="status"><strong>Sobre os dados</strong><p>Os indicadores usam uma amostra local sintética, com cobertura parcial em 12 UFs. Os perfis alteram o menu da demonstração.</p></div>}
+      <main id="conteudo" tabIndex={-1}>
+        <div className="page-heading"><div><h1>{route?.[3]??'Página indisponível'}</h1><p>{route?.[4]}</p></div><Badge tone="demo"><FlaskConical size={15}/> Dados simulados</Badge></div>
+        {route&&allowed.includes(route[0])&&path!=='/configuracoes'&&<div className="filters" aria-label="Filtros de análise">
+          <div className="filter-icon" title="Filtros de análise"><SlidersHorizontal size={19}/></div>
+          <Select label="Região" value={f.region} options={[[ '', 'Brasil'],...regions]} onChange={region=>setFilters({...f,region,uf:'',city:''})}/>
+          <Select label="UF" value={f.uf} options={[[ '', 'Todas as UFs'],...placesInRegion.map(p=>p[1])]} onChange={uf=>setFilters({...f,uf,city:''})}/>
+          <Select label="Município" value={f.city} options={[[ '', 'Todos os municípios'],...cities]} onChange={city=>setFilters({...f,city})}/>
+          <Select label="Nível de ensino" value={f.level} options={[[ '', 'Todos os níveis'],...levels]} onChange={level=>setFilters({...f,level})}/>
+          <Select label="Ano" value={f.year} options={[...years].reverse()} onChange={year=>setFilters({...f,year:Number(year)})}/>
+          <button className="reset" onClick={()=>setFilters(defaults)}><RotateCcw size={15}/> Limpar</button>
+        </div>}
+        {!valid&&<Empty>A validação da base identificou inconsistências.</Empty>}
+        {valid&&page()}
+        <footer className="data-footer"><Database size={14}/><span>{source} · {f.year} · {rows.length} instituições no recorte · Cobertura parcial</span><span className="coverage-note">Categorias de ensino exclusivas na demonstração</span></footer>
+      </main>
+    </div>
+  </div>
+}
+createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>)
