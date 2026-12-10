@@ -1,8 +1,8 @@
 # NexoEdu
 
-O NexoEdu é um protótipo de sistema de apoio à decisão para educação. A ideia é observar indicadores como evasão e retenção, escolher critérios e ver como os pesos mudam a ordem de prioridade das instituições.
+O NexoEdu é um protótipo de sistema de apoio à decisão para escolas do ensino básico. A demonstração trabalha com ensino fundamental e médio. A ideia é observar indicadores como evasão e retenção, escolher critérios e ver como os pesos mudam a ordem de prioridade das instituições.
 
-Os registros foram gerados para a demonstração. A amostra inclui cinco regiões, 12 UFs e 24 municípios, de 2022 a 2026. As instituições são fictícias e os indicadores descrevem apenas esse recorte.
+Os registros foram gerados para a demonstração. A amostra inclui cinco regiões, 12 UFs e 24 municípios, de 2022 a 2026. A base contém 48 escolas fictícias por ano, com uma etapa por escola. Os registros são simulados e os indicadores descrevem apenas esse recorte.
 
 ## Como rodar
 
@@ -17,7 +17,7 @@ Abra o endereço que o Vite mostrar no terminal. Para testar pelo celular, conec
 
 ## Roteiro para apresentação
 
-1. No **Panorama**, escolha um ano e um nível de ensino. Os filtros continuam ativos quando você troca de tela.
+1. No **Panorama**, escolha um ano e um território. Os filtros continuam ativos quando você troca de tela.
 2. Em **Inteligência**, abra um alerta e confira o indicador e o limite que disparou a regra.
 3. Em **Simulador**, altere os pesos dos cenários A e B. Expanda a linha de uma instituição para ver quantos pontos vieram de cada critério.
 4. Abra **Recomendações** pelo botão do cenário que você acabou de editar. Voltar ao Simulador mantém esse cenário selecionado.
@@ -41,6 +41,6 @@ No projeto, `lint` faz a checagem de tipos do TypeScript. O build fica em `dist/
 
 ## Limites da demonstração
 
-A URL guarda o recorte, os pesos dos cenários e os limites de alerta. Ao recarregar ou copiar o endereço, a análise usa esses mesmos valores. Os perfis mudam o menu disponível. A análise roda no navegador com dados locais, e as recomendações são sugestões para investigar os indicadores observados. A comparação de infraestrutura está disponível em tabela por região.
+A URL guarda o recorte, os pesos dos cenários e os limites de alerta. Ao recarregar ou copiar o endereço, a análise usa esses mesmos valores. Links de versões anteriores mantêm o período, o território e os pesos e passam a apresentar o ensino básico. Os perfis mudam o menu disponível. A análise roda no navegador com dados locais, e as recomendações são sugestões para investigar os indicadores observados. A comparação de infraestrutura está disponível em tabela por região.
 
-A [especificação](docs/ESPECIFICACAO.md) registra o que foi planejado. A [análise técnica](docs/ANALISE_TECNICA.md) descreve o que está implementado e como conferir as correções.
+A [especificação](docs/ESPECIFICACAO.md) registra o escopo e os critérios de funcionamento. A [análise técnica](docs/ANALISE_TECNICA.md) descreve o que está implementado e como conferir as correções.

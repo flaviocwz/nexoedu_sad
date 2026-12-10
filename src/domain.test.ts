@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {defaults,detect,initialLimits,localRepository,observations,percentage,priority,rank,summarize,validate} from './domain'
+import {defaults,detect,initialLimits,localRepository,observations,percentage,priority,rank,stages,summarize,validate} from './domain'
 
 describe('base e indicadores',()=>{
   it('valida chaves únicas, cobertura e coortes',()=>{
@@ -13,12 +13,19 @@ describe('base e indicadores',()=>{
     expect(summarize(records).dropout).toEqual({coverage:2,value:19})
     expect(percentage(0,0)).toBeNull()
     expect(summarize([{...base,enrolled:0,dropout:0}]).dropout.value).toBeNull()
-    expect(summarize([{...base,performance:75},{...base,level:'Superior',performance:45}]).performance.value).toBeNull()
+    expect(summarize([]).performance.value).toBeNull()
+  })
+  it('contém apenas escolas de ensino fundamental e médio e preserva seus identificadores',()=>{
+    expect(observations).toHaveLength(240)
+    expect(new Set(observations.map(row=>row.level))).toEqual(new Set(['Básico']))
+    expect(new Set(observations.map(row=>row.course))).toEqual(new Set(stages))
+    expect(observations[0]).toMatchObject({id:'PA-000',enrolled:890,year:2022})
+    expect(localRepository.read(defaults)).toHaveLength(48)
   })
   it('aplica filtros cumulativos e aceita recorte vazio',()=>{
-    const rows=localRepository.read({...defaults,region:'Nordeste',uf:'SE',city:'Aracaju',level:'Superior',year:2023})
+    const rows=localRepository.read({...defaults,region:'Nordeste',uf:'SE',city:'Aracaju',year:2023})
     expect(rows).toHaveLength(2)
-    expect(rows.every(r=>r.city==='Aracaju'&&r.level==='Superior'&&r.year===2023)).toBe(true)
+    expect(rows.every(r=>r.city==='Aracaju'&&r.level==='Básico'&&r.year===2023)).toBe(true)
     expect(localRepository.read({...defaults,region:'Norte',uf:'SE'})).toEqual([])
   })
 })

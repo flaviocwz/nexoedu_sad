@@ -4,11 +4,11 @@ A primeira revisão partiu da versão `f88f500`, que já incluía a ATT-01. A an
 
 ## Do filtro ao relatório
 
-1. Ao abrir a aplicação, `main.tsx` monta o menu e escolhe a tela pelo caminho da URL. O componente `App` lê ano, nível, território, pesos e limites da URL com as funções de `analysis-context.ts`. O perfil de visualização vale enquanto a página estiver aberta.
-2. `localRepository.read`, em `domain.ts`, seleciona as observações que atendem aos filtros. A base tem 720 observações, com 144 unidades em cada um dos cinco anos. Cada unidade tem uma oferta e um nível no modelo atual.
-3. `summarize` soma as matrículas. Na evasão, soma o número de evadidos e divide pela soma das matrículas dos registros válidos. Isso evita dar o mesmo peso a uma unidade de 100 matrículas e a outra de 900. A retenção segue a mesma lógica com seu próprio numerador. O cálculo de desempenho aceita um nível de cada vez.
+1. Ao abrir a aplicação, `main.tsx` monta o menu e escolhe a tela pelo caminho da URL. O componente `App` lê ano, território, pesos e limites da URL com as funções de `analysis-context.ts`. O perfil de visualização vale enquanto a página estiver aberta.
+2. `localRepository.read`, em `domain.ts`, seleciona as observações que atendem aos filtros. A base tem 240 observações, com 48 escolas em cada um dos cinco anos. Cada escola tem uma oferta de ensino fundamental ou médio.
+3. `summarize` soma as matrículas. Na evasão, soma o número de evadidos e divide pela soma das matrículas dos registros válidos. Isso evita dar o mesmo peso a uma unidade de 100 matrículas e a outra de 900. A retenção segue a mesma lógica com seu próprio numerador. As telas de indicadores e relatórios mostram desempenho por etapa.
 4. `detect` gera alertas quando um indicador cruza o limite configurado. A regra de crescimento da evasão compara a unidade com o ano anterior, em pontos percentuais.
-5. `rank` compara instituições do mesmo nível e ano. A pontuação é a média dos critérios ponderada pelos pesos. O indicador de baixo desempenho é calculado como 100 menos o desempenho percentual. Quando falta um critério com peso positivo, a instituição fica fora daquele cenário.
+5. `rank` compara escolas do mesmo recorte e ano. A pontuação é a média dos critérios ponderada pelos pesos. O indicador de baixo desempenho é calculado como 100 menos o desempenho percentual. Quando falta um critério com peso positivo, a instituição fica fora daquele cenário.
 6. As recomendações mostram a contribuição de cada critério e acrescentam sugestões de investigação a partir dos alertas e dos recursos disponíveis. O Simulador exporta a comparação A/B. A tela de Relatórios exporta os indicadores do recorte e usa a impressão do navegador para gerar o resumo.
 
 Por exemplo, com evasão de 20%, retenção de 10% e desempenho de 70%, os pesos 50, 30 e 20 geram `(50 × 20 + 30 × 10 + 20 × 30) / 100 = 19` pontos. A pontuação indica prioridade dentro do recorte.
