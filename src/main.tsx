@@ -1,4 +1,4 @@
-import {StrictMode,useEffect,useState} from 'react'
+import {Fragment,StrictMode,useCallback,useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Activity,ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,BookOpen,BrainCircuit,Building2,CalendarDays,ChartNoAxesCombined,ChevronDown,ChevronRight,CircleHelp,Database,Download,FileText,FlaskConical,GraduationCap,House,Info,Layers3,Lightbulb,MapPin,Menu,Printer,RotateCcw,Search,Settings,SlidersHorizontal,TriangleAlert,Users,Wrench,X} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
@@ -130,10 +130,12 @@ function Entities({rows,course}:{rows:Row[];course:boolean}){
   const [sort,setSort]=useState('nome')
   const [selected,setSelected]=useState<string[]>([])
   const [problem,setProblem]=useState('')
-  const [detail,setDetail]=useState<Row|null>(null)
+  const [detailId,setDetailId]=useState<string|null>(null)
+  const revealDetail=useCallback((node:HTMLDivElement|null)=>{
+    node?.scrollIntoView({block:'nearest',inline:'nearest'})
+  },[])
   const found=rows.filter(r=>(!modality||r.modality===modality)&&[r.institution,r.city,r.course,r.uf].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>sort==='nome'?(course?a.course.localeCompare(b.course):a.institution.localeCompare(b.institution)):sort==='matriculas'?b.enrolled-a.enrolled:(summarize([b]).dropout.value??-1)-(summarize([a]).dropout.value??-1))
   const compared=rows.filter(r=>selected.includes(r.id))
-  const currentDetail=detail?rows.find(r=>r.id===detail.id):null
   const toggle=(row:Row)=>{
     setProblem('')
     if(selected.includes(row.id)){setSelected(selected.filter(id=>id!==row.id));return}
@@ -153,8 +155,26 @@ function Entities({rows,course}:{rows:Row[];course:boolean}){
       {problem&&<p className="validation" role="alert">{problem}</p>}
       {!!compared.length&&<div className="compare"><strong>Comparação · {compared.length}/2 unidades</strong><button className="text-action" onClick={()=>{setSelected([]);setProblem('')}}>Limpar seleção</button></div>}
       {compared.length===2&&<Table heads={['Unidade','Matrículas','Evasão','Retenção','Desempenho']}>{compared.map(r=>{const m=summarize([r]);return <tr key={r.id}><td>{course?r.course+' · ':''}{r.institution}</td><td>{number(r.enrolled)}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td><td>{pct(m.performance.value)}</td></tr>})}</Table>}
-      {currentDetail&&<div className="detail"><button className="icon-button close-detail" onClick={()=>setDetail(null)} aria-label="Fechar detalhes"><X size={18}/></button><strong>{currentDetail.institution}</strong><p>{currentDetail.course} · {currentDetail.modality} · Rede {currentDetail.network.toLowerCase()}</p><p>{currentDetail.city}/{currentDetail.uf} · {currentDetail.year} · {source}</p><p>{number(currentDetail.enrolled)} matrículas · {pct(summarize([currentDetail]).dropout.value)} de evasão · {pct(summarize([currentDetail]).retained.value)} de retenção</p></div>}
-      {found.length?<Table heads={['Comparar',course?'Curso / Instituição':'Instituição','Nível','Município / UF','Matrículas','Evasão']}>{found.map(r=><tr key={r.id}><td><input type="checkbox" aria-label={'Comparar '+r.institution} checked={selected.includes(r.id)} onChange={()=>toggle(r)}/></td><td><button className="text-action" onClick={()=>setDetail(r)}>{course?r.course:r.institution}</button>{course&&<small className="cell-note">{r.institution} · {r.modality}</small>}</td><td><Badge tone={r.level==='Básico'?'neutral':r.level==='Superior'?'purple':'green'}>{r.level}</Badge></td><td>{r.city} / {r.uf}</td><td>{number(r.enrolled)}</td><td>{pct(summarize([r]).dropout.value)}</td></tr>)}</Table>:<Empty/>}
+      {found.length?<Table heads={['Comparar',course?'Curso / Instituição':'Instituição','Nível','Município / UF','Matrículas','Evasão']}>{found.map(r=>{
+        const expanded=detailId===r.id
+        const metrics=summarize([r])
+        return <Fragment key={r.id}>
+          <tr>
+            <td><input type="checkbox" aria-label={'Comparar '+r.institution} checked={selected.includes(r.id)} onChange={()=>toggle(r)}/></td>
+            <td><button className="text-action" aria-expanded={expanded} aria-controls={expanded?'detalhe-'+r.id:undefined} onClick={()=>setDetailId(expanded?null:r.id)}>{course?r.course:r.institution} <ChevronDown size={14}/></button>{course&&<small className="cell-note">{r.institution} · {r.modality}</small>}</td>
+            <td><Badge tone={r.level==='Básico'?'neutral':r.level==='Superior'?'purple':'green'}>{r.level}</Badge></td>
+            <td>{r.city} / {r.uf}</td><td>{number(r.enrolled)}</td><td>{pct(metrics.dropout.value)}</td>
+          </tr>
+          {expanded&&<tr><td colSpan={6} className="detail-cell">
+            <div id={'detalhe-'+r.id} className="detail" ref={revealDetail}>
+              <strong>{r.institution}</strong>
+              <p>{r.course} · {r.modality} · Rede {r.network.toLowerCase()}</p>
+              <p>{r.city}/{r.uf} · {r.year} · {source}</p>
+              <p>{number(r.enrolled)} matrículas · {pct(metrics.dropout.value)} de evasão · {pct(metrics.retained.value)} de retenção</p>
+            </div>
+          </td></tr>}
+        </Fragment>
+      })}</Table>:<Empty/>}
     </Panel>
   </>
 }
@@ -189,16 +209,16 @@ function Intelligence({rows,prior,limits,go,focus}:{rows:Row[];prior:Row[];limit
       {filtered.length?<div className="stack">{filtered.map(a=><details className="disclosure" key={a.row.id+a.name}><summary><span><strong>{a.name}</strong><small>{a.row.institution} · {a.row.level}</small></span><Badge tone="amber">{number(a.value,1)} {a.unit}</Badge></summary><div className="disclosure-body"><p>Limiar da regra: {a.direction} {a.limit} {a.unit} · {a.name==='Crescimento da evasão'?(a.row.year-1)+'–':''}{a.row.year} · {number(a.row.enrolled)} matrículas na coorte atual.</p><p>{a.action}</p><p>{source} · Cobertura parcial.</p></div></details>)}</div>:<Empty>Nenhum alerta para este recorte e regra.</Empty>}
     </Panel></>
 }
+type ScenarioKey = 'a'|'b'
 type Scenario = {a:Weights;b:Weights}
 const scenarioDefaults:Scenario={a:defaultWeights,b:[20,50,30]}
 function decision(rows:Row[], level:string, weights:Weights){
   try {return {data:rank(rows.filter(r=>r.level===level),weights),error:''}}
   catch(error){return {data:null,error:(error as Error).message}}
 }
-function Simulator({rows,f,level,setLevel,scenario,setScenario,go}:{rows:Row[];f:Filters;level:string;setLevel:(l:string)=>void;scenario:Scenario;setScenario:(s:Scenario)=>void;go:(p:string)=>void}){
+function Simulator({rows,f,level,setLevel,scenario,setScenario,active,setActive,go}:{rows:Row[];f:Filters;level:string;setLevel:(l:string)=>void;scenario:Scenario;setScenario:(s:Scenario)=>void;active:ScenarioKey;setActive:(key:ScenarioKey)=>void;go:(p:string)=>void}){
   const a=decision(rows,level,scenario.a), b=decision(rows,level,scenario.b)
   const matches=new Map(b.data?.ordered.map(item=>[item.row.id,item]))
-  const [active,setActive]=useState<'a'|'b'>('a')
   const exportScenario=()=>csv('nexoedu-cenarios',[[source,'Dados simulados',f.year,scopeName(f),level],
     ['Critérios',...criteria],['Pesos A',...scenario.a],['Pesos B',...scenario.b],['Instituição','Posição A','Pontuação A','Posição B','Pontuação B','Contribuição evasão A','Contribuição retenção A','Contribuição desempenho A','Contribuição evasão B','Contribuição retenção B','Contribuição desempenho B'],
     ...rows.filter(r=>r.level===level).map(r=>{const x=a.data?.ordered.find(i=>i.row.id===r.id),y=matches.get(r.id);return [r.institution,x?.position??null,x?.score??null,y?.position??null,y?.score??null,...(x?.contributions??[null,null,null]),...(y?.contributions??[null,null,null])]})])
@@ -241,7 +261,7 @@ function Recommendations({rows,f,level,scenario,keyName,limits,go}:{rows:Row[];f
           <p>{number(item.row.enrolled)} matrículas · {f.year} · {source}</p></div></details>
       })}</div>:<Empty>Nenhuma instituição elegível neste cenário.</Empty>}
     </Panel>
-    <Panel title="Critérios do cenário" icon={SlidersHorizontal}><Bars items={criteria.map((name,i)=>({name,value:weights[i]}))} unit=""/><p className="note muted">A ordem expressa prioridades para investigação. A base sintética tem cobertura parcial. A eficácia das ações exige avaliação independente.</p><button className="secondary" onClick={()=>go('/simulador')}><ArrowLeft size={16}/> Voltar ao simulador</button></Panel>
+    <Panel title="Critérios do cenário" icon={SlidersHorizontal}><Bars items={criteria.map((name,i)=>({name,value:weights[i]}))} unit=""/><p className="note muted">A ordem expressa prioridades para investigação. A base sintética tem cobertura parcial. A eficácia das ações exige avaliação independente.</p><button className="secondary" onClick={()=>go('/simulador?cenario='+keyName)}><ArrowLeft size={16}/> Voltar ao simulador</button></Panel>
   </div>
 }
 function Reports({f,rows,prior}:{f:Filters;rows:Row[];prior:Row[]}){
@@ -270,12 +290,21 @@ function App(){
   const [f,setFilters]=useState(defaults)
   const [profile,setProfileState]=useState(profiles[0])
   const [mobile,setMobile]=useState(false)
+  const menuRef=useRef<HTMLElement>(null)
+  const menuToggleRef=useRef<HTMLButtonElement>(null)
+  const menuCloseRef=useRef<HTMLButtonElement>(null)
   const [help,setHelp]=useState(false)
   const [scenario,setScenario]=useState(scenarioDefaults)
   const [level,setLevel]=useState<string>(levels[0])
   const [limits,setLimits]=useState(initialLimits)
   const [path,search]=location.split('?')
   const params=new URLSearchParams(search)
+  const scenarioKey:ScenarioKey=params.get('cenario')==='b'?'b':'a'
+  const changeScenario=(key:ScenarioKey)=>{
+    const next='/simulador?cenario='+key
+    window.history.replaceState(null,'',next)
+    setLocation(next)
+  }
   const route=routes.find(r=>r[0]===path)
   const allowed=profile==='Sociedade'?publicPaths:profile==='Instituição de ensino'?institutionPaths:profile==='Pesquisador'?researcherPaths:routes.map(r=>r[0])
   const go=(next:string)=>{
@@ -286,6 +315,17 @@ function App(){
     const pop=()=>{setLocation(window.location.pathname+window.location.search);setMobile(false)}
     window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)
   },[])
+  useEffect(()=>{
+    if(!mobile)return
+    const viewport=window.matchMedia('(max-width: 770px)')
+    const closeOnDesktop=()=>{if(!viewport.matches)setMobile(false)}
+    viewport.addEventListener('change',closeOnDesktop)
+    menuCloseRef.current?.focus()
+    return ()=>{
+      viewport.removeEventListener('change',closeOnDesktop)
+      menuToggleRef.current?.focus()
+    }
+  },[mobile])
   const changeProfile=(next:string)=>{
     setProfileState(next)
     if((next==='Sociedade'&&!publicPaths.includes(path))||(next==='Instituição de ensino'&&!institutionPaths.includes(path))||(next==='Pesquisador'&&path==='/configuracoes'))go('/')
@@ -306,16 +346,35 @@ function App(){
       case '/infraestrutura':return <Infra rows={rows}/>
       case '/indicadores':return <Indicators rows={rows} prior={prior} f={f}/>
       case '/inteligencia':return <Intelligence rows={rows} prior={prior} limits={limits} go={go} focus={params.get('regra')??''}/>
-      case '/simulador':return <Simulator rows={rows} f={f} level={decisionLevel} setLevel={setLevel} scenario={scenario} setScenario={setScenario} go={go}/>
-      case '/recomendacoes':return <Recommendations rows={rows} f={f} level={decisionLevel} scenario={scenario} keyName={params.get('cenario')==='b'?'b':'a'} limits={limits} go={go}/>
+      case '/simulador':return <Simulator rows={rows} f={f} level={decisionLevel} setLevel={setLevel} scenario={scenario} setScenario={setScenario} active={scenarioKey} setActive={changeScenario} go={go}/>
+      case '/recomendacoes':return <Recommendations rows={rows} f={f} level={decisionLevel} scenario={scenario} keyName={scenarioKey} limits={limits} go={go}/>
       case '/relatorios':return <Reports rows={rows} f={f} prior={prior}/>
       case '/configuracoes':return <Administration profile={profile} setProfile={changeProfile} limits={limits} setLimits={setLimits}/>
     }
   }
   return <div className="app">
-    <a href="#conteudo" className="skip">Ir para o conteúdo</a>
-    {mobile&&<button className="scrim" onClick={()=>setMobile(false)} aria-label="Fechar menu"/>}
-    <aside className={'sidebar '+(mobile?'visible':'')}>
+    <a href="#conteudo" className="skip" inert={mobile}>Ir para o conteúdo</a>
+    {mobile&&<div className="scrim" onClick={()=>setMobile(false)} aria-hidden="true"/>}
+    <aside id="menu-lateral" ref={menuRef} className={'sidebar '+(mobile?'visible':'')}
+      role={mobile?'dialog':undefined} aria-modal={mobile||undefined} aria-label={mobile?'Menu de navegação':undefined}
+      onKeyDown={event=>{
+        if(!mobile)return
+        if(event.key==='Escape'){
+          event.preventDefault()
+          setMobile(false)
+        }
+        if(event.key==='Tab'){
+          const controls=menuRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
+          if(!controls?.length)return
+          const first=controls[0],last=controls[controls.length-1]
+          if(event.shiftKey?document.activeElement===first:document.activeElement===last){
+            event.preventDefault()
+            const target=event.shiftKey?last:first
+            target.focus()
+          }
+        }
+      }}>
+      {mobile&&<button ref={menuCloseRef} className="icon-button menu-close" aria-label="Fechar menu" onClick={()=>setMobile(false)}><X size={21}/></button>}
       <a className="brand" href="/" onClick={e=>{e.preventDefault();go('/')}}><span className="brand-icon"><i/><i/><i/></span><span><strong>Nexo<em>Edu</em></strong><small>Inteligência Educacional</small></span></a>
       <nav aria-label="Menu principal">{navGroups.map(([label,start,end])=>{
         const items=routes.slice(start,end).filter(r=>allowed.includes(r[0]))
@@ -323,8 +382,8 @@ function App(){
       })}</nav>
       <div className="sidebar-footer"><span className="status-dot"/><div><strong>Ambiente demonstrativo</strong><small>NexoEdu · v1.0</small></div></div>
     </aside>
-    <div className="workspace">
-      <header className="topbar"><div className="breadcrumb"><button className="icon-button menu-toggle" aria-label="Abrir menu" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Menu size={22}/></button><House size={16}/><span>NexoEdu</span><ChevronRight size={14}/><strong>{route?.[1]??'Página indisponível'}</strong></div>
+    <div className="workspace" inert={mobile}>
+      <header className="topbar"><div className="breadcrumb"><button ref={menuToggleRef} className="icon-button menu-toggle" aria-label="Abrir menu" aria-controls="menu-lateral" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Menu size={22}/></button><House size={16}/><span>NexoEdu</span><ChevronRight size={14}/><strong>{route?.[1]??'Página indisponível'}</strong></div>
         <div className="top-actions"><button className="icon-button help-button" onClick={()=>setHelp(!help)} aria-label="Sobre os dados" aria-expanded={help}><CircleHelp size={20}/></button><div className="profile-control"><div className="avatar">{profile.split(' ').slice(0,2).map(p=>p[0]).join('').toUpperCase()}</div><Select label="Perfil demonstrativo" value={profile} options={profiles} onChange={changeProfile}/></div></div>
       </header>
       {help&&<div className="help-popover" role="status"><strong>Sobre os dados</strong><p>Os indicadores usam uma amostra local sintética, com cobertura parcial em 12 UFs. Os perfis alteram o menu da demonstração.</p></div>}

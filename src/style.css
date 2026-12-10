@@ -127,7 +127,8 @@ td details small{display:block;white-space:normal;margin-top:5px;max-width:290px
 input[type=checkbox],input[type=range]{accent-color:#07866b}
 .compare,.detail,.territory-total{background:#eef6ff;border:1px solid #dceafa;border-radius:8px;padding:10px 12px;margin-bottom:10px}
 .compare,.territory-total{display:flex;justify-content:space-between;align-items:center;gap:9px}
-.detail{position:relative}.detail p{font-size:12px;margin-top:5px}.close-detail{position:absolute;right:6px;top:6px}
+.detail-cell .detail{margin:0;max-width:calc(100vw - 76px);white-space:normal;scroll-margin-block:8px}.detail p{font-size:12px;margin-top:5px}
+.menu-close{position:absolute;top:8px;right:8px;color:#e5f0fa}.menu-close:hover{background:#ffffff12}
 .stack{display:grid;gap:8px}
 .disclosure{border:1px solid var(--border);background:#f9fbfe;border-radius:8px}
 .disclosure summary{display:flex;align-items:center;gap:9px;padding:10px 11px;list-style:none}

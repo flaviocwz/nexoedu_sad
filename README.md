@@ -21,8 +21,9 @@ O Vite informa a URL local. O build de produção fica em `dist/` e requer fallb
 1. No Panorama, altere os filtros de localização, nível e ano. Use **Limpar** para restaurar o recorte.
 2. Em Inteligência, abra um alerta para consultar valor, regra e cobertura.
 3. No Simulador, escolha o nível, edite os pesos A/B e abra uma instituição para ver as contribuições. Exporte a comparação em CSV.
-4. Abra as recomendações pelo botão do cenário. Em Relatórios, exporte os indicadores filtrados ou imprima o resumo.
-5. Altere o perfil no cabeçalho para testar os modos de visualização.
+4. Abra as recomendações pelo botão do cenário. Ao voltar ao Simulador, o mesmo cenário fica selecionado. Em Relatórios, exporte os indicadores filtrados ou imprima o resumo.
+5. Em Instituições ou Cursos e Escolas, selecione o nome para expandir os detalhes na tabela. No celular, feche o menu pelo botão **Fechar menu** ou com **Esc**.
+6. Altere o perfil no cabeçalho para testar os modos de visualização.
 
 ## Dados e limites
 
