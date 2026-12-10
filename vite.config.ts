@@ -1,3 +1,3 @@
-import {defineConfig} from 'vite'
+import {defineConfig} from 'vitest/config'
 import tailwind from '@tailwindcss/vite'
-export default defineConfig({plugins:[tailwind()]})
+export default defineConfig({plugins:[tailwind()],test:{include:['src/**/*.test.ts']}})

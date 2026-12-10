@@ -1,34 +1,46 @@
-# NexoEdu — Inteligência de Dados Educacionais
+# NexoEdu
 
-MVP acadêmico de um sistema de apoio à decisão para educação básica, técnica e superior. A aplicação usa dados sintéticos, determinísticos e agregados em cinco regiões, 12 UFs, 24 municípios e cinco anos. As instituições são fictícias e a cobertura é parcial.
+O NexoEdu é um protótipo de sistema de apoio à decisão para educação. A ideia é observar indicadores como evasão e retenção, escolher critérios e ver como os pesos mudam a ordem de prioridade das instituições.
 
-## Executar
+Os registros foram gerados para a demonstração. A amostra inclui cinco regiões, 12 UFs e 24 municípios, de 2022 a 2026. As instituições são fictícias e os indicadores descrevem apenas esse recorte.
 
-Requisitos: Node.js 22.12+ e npm.
+## Como rodar
+
+Use Node.js 22.12 ou uma versão compatível mais recente. Na pasta do projeto, execute:
 
 ```sh
 npm ci
 npm run dev
+```
+
+Abra o endereço que o Vite mostrar no terminal. Para testar pelo celular, conecte o PC e o celular à mesma rede e inicie o servidor com `npm run dev -- --host 0.0.0.0 --port 3000`. Abra no celular o endereço da linha **Network**.
+
+## Roteiro para apresentação
+
+1. No **Panorama**, escolha um ano e um nível de ensino. Os filtros continuam ativos quando você troca de tela.
+2. Em **Inteligência**, abra um alerta e confira o indicador e o limite que disparou a regra.
+3. Em **Simulador**, altere os pesos dos cenários A e B. Expanda a linha de uma instituição para ver quantos pontos vieram de cada critério.
+4. Abra **Recomendações** pelo botão do cenário que você acabou de editar. Voltar ao Simulador mantém esse cenário selecionado.
+5. Exporte o CSV da comparação no Simulador. Em **Relatórios**, você também pode baixar o CSV de indicadores ou imprimir um resumo do recorte.
+
+## Como o código está dividido
+
+- `src/domain.ts` gera os registros e reúne os filtros, cálculos, regras de alerta e ranking.
+- `src/main.tsx` reúne as telas, o estado compartilhado, a navegação e as exportações.
+- `src/charts.tsx` monta os gráficos e o mapa estadual. A geometria em `public/brasil.geojson` foi adaptada do [Click That ’Hood](https://github.com/codeforamerica/click_that_hood/blob/master/public/data/brazil-states.geojson).
+
+## Verificações
+
+```sh
 npm run lint
 npm test
 npm run build
 ```
 
-O Vite informa a URL local. O build de produção fica em `dist/` e requer fallback para `index.html` nas rotas da aplicação.
+No projeto, `lint` faz a checagem de tipos do TypeScript. O build fica em `dist/`. Um servidor estático precisa encaminhar as URLs das telas para `index.html`.
 
-## Demonstração
+## Limites da demonstração
 
-1. No Panorama, altere os filtros de localização, nível e ano. Use **Limpar** para restaurar o recorte.
-2. Em Inteligência, abra um alerta para consultar valor, regra e cobertura.
-3. No Simulador, escolha o nível, edite os pesos A/B e abra uma instituição para ver as contribuições. Exporte a comparação em CSV.
-4. Abra as recomendações pelo botão do cenário. Ao voltar ao Simulador, o mesmo cenário fica selecionado. Em Relatórios, exporte os indicadores filtrados ou imprima o resumo.
-5. Em Instituições ou Cursos e Escolas, selecione o nome para expandir os detalhes na tabela. No celular, feche o menu pelo botão **Fechar menu** ou com **Esc**.
-6. Altere o perfil no cabeçalho para testar os modos de visualização.
+A URL guarda o recorte, os pesos dos cenários e os limites de alerta. Ao recarregar ou copiar o endereço, a análise usa esses mesmos valores. Os perfis mudam o menu disponível. A análise roda no navegador com dados locais, e as recomendações são sugestões para investigar os indicadores observados. A comparação de infraestrutura está disponível em tabela por região.
 
-## Dados e limites
-
-A base representa uma oferta por unidade e ano. Cada unidade tem um nível exclusivo para simplificar a demonstração. O denominador sintético de evasão, retenção e avaliação é a coorte de matrículas, limitado aos registros com valor disponível. O desempenho é percentual, com séries independentes por nível. A pontuação multicritério ordena alternativas comparáveis no recorte. Os parâmetros e os perfis valem durante a sessão.
-
-O MVP usa regras e estatística descritiva. Integração com fontes oficiais, autenticação real, predição e validação de eficácia de políticas ficam para evolução. A geometria estadual simplificada, distribuída localmente, deriva do [Click That ’Hood](https://github.com/codeforamerica/click_that_hood/blob/master/public/data/brazil-states.geojson). As cores do mapa representam exclusivamente a amostra simulada.
-
-A implementação segue a [especificação](docs/ESPECIFICACAO.md) e a [referência visual](docs/design/README.md). O mapa de infraestrutura foi substituído por comparação tabular por região. A exportação de relatório usa CSV e a impressão nativa do navegador, que permite salvar o resumo em PDF.
+A [especificação](docs/ESPECIFICACAO.md) registra o que foi planejado. A [análise técnica](docs/ANALISE_TECNICA.md) descreve o que está implementado e como conferir as correções.

@@ -3,9 +3,11 @@ import {createRoot} from 'react-dom/client'
 import {Activity,ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,BookOpen,BrainCircuit,Building2,CalendarDays,ChartNoAxesCombined,ChevronDown,ChevronRight,CircleHelp,Database,Download,FileText,FlaskConical,GraduationCap,House,Info,Layers3,Lightbulb,MapPin,Menu,Printer,RotateCcw,Search,Settings,SlidersHorizontal,TriangleAlert,Users,Wrench,X} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 import type {ReactNode} from 'react'
-import {defaultWeights,defaults,criteria,detect,initialLimits,levels,localRepository,observations,places,rank,regions,resources,source,summarize,validate,years} from './domain'
+import {defaults,criteria,detect,initialLimits,levels,localRepository,observations,places,rank,regions,resources,source,summarize,validate,years} from './domain'
 import type {Filters,Row,Weights} from './domain'
 import {Bars,BrazilMap,Donut,Lines,number,pct} from './charts'
+import {analysisUrl,readAnalysisContext,scenarioDefaults} from './analysis-context'
+import type {AnalysisContext,Scenario} from './analysis-context'
 import './style.css'
 
 const routes = [
@@ -98,7 +100,8 @@ function Dashboard({f,rows,prior,go,limits,canAnalyze}:{f:Filters;rows:Row[];pri
 function Territory({f,rows,set}:{f:Filters;rows:Row[];set:(f:Filters)=>void}){
   const stateItems=places.map(([_,uf])=>({name:uf,value:summarize(rows.filter(r=>r.uf===uf)).dropout.value}))
   const regionItems=regions.map(name=>({name,value:summarize(rows.filter(r=>r.region===name)).dropout.value})).sort((a,b)=>(b.value??-1)-(a.value??-1))
-  const scopedPlaces=f.uf?[...new Set(rows.map(r=>r.city))]:places.filter(p=>!f.region||p[0]===f.region).map(p=>p[1])
+  const comparisonRows=localRepository.read({...f,city:''})
+  const scopedPlaces=f.uf?[...new Set(comparisonRows.map(r=>r.city))]:places.filter(p=>!f.region||p[0]===f.region).map(p=>p[1])
   const pick=(name:string)=>{
     if(f.uf && scopedPlaces.includes(name) && name!==f.uf) set({...f,city:name})
     else {const place=places.find(p=>p[1]===name);if(place)set({...f,region:place[0],uf:name,city:''})}
@@ -107,10 +110,10 @@ function Territory({f,rows,set}:{f:Filters;rows:Row[];set:(f:Filters)=>void}){
     <Panel title="Taxa de evasão por estado" sub="Selecione uma UF com cobertura na amostra"><BrazilMap items={stateItems} onSelect={pick}/><div className="map-key"><span>5%</span><i/><span>20%</span><span className="dot muted-dot"/> Sem dados</div></Panel>
     <Panel title="Evasão por região" sub="Taxa ponderada pela coorte"><Bars items={regionItems} onSelect={region=>set({...f,region,uf:'',city:''})}/><div className="territory-total"><span>Evasão no recorte</span><strong>{pct(summarize(rows).dropout.value)}</strong></div></Panel>
   </div>
-  <Panel title={f.uf?'Detalhamento por município':'Comparação por UF'} sub="Selecione um território para detalhar o recorte">
+  <Panel title={f.uf?'Comparação por município':'Comparação por UF'} sub="Selecione um território para detalhar o recorte nos gráficos.">
     <Table heads={['Território','Instituições','Matrículas','Evasão','Retenção']}>{scopedPlaces.map(name=>{
-      const m=summarize(rows.filter(r=>f.uf?r.city===name:r.uf===name))
-      return <tr key={name}><td><button className="text-action" onClick={()=>pick(name)}>{name} <ChevronRight size={13}/></button></td><td>{m.units}</td><td>{number(m.enrolled)}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td></tr>
+      const m=summarize(comparisonRows.filter(r=>f.uf?r.city===name:r.uf===name))
+      return <tr key={name}><td><button className="text-action" aria-pressed={f.uf?f.city===name:undefined} onClick={()=>pick(name)}>{name} <ChevronRight size={13}/></button>{f.city===name&&<small className="cell-note">Selecionado</small>}</td><td>{m.units}</td><td>{number(m.enrolled)}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td></tr>
     })}</Table>
   </Panel></>
 }
@@ -124,6 +127,9 @@ function Students({f,rows,prior}:{f:Filters;rows:Row[];prior:Row[]}){
       return <tr key={l}><td>{l}</td><td>{number(s.enrolled)}</td><td>{pct(s.dropout.value===null?null:100-s.dropout.value)}</td><td>{pct(s.dropout.value)}</td><td>{pct(s.retained.value)}</td></tr>
     })}</Table></Panel></>
 }
+function normalizeSearch(value:string) {
+  return value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim()
+}
 function Entities({rows,course}:{rows:Row[];course:boolean}){
   const [query,setQuery]=useState('')
   const [modality,setModality]=useState('')
@@ -134,7 +140,8 @@ function Entities({rows,course}:{rows:Row[];course:boolean}){
   const revealDetail=useCallback((node:HTMLDivElement|null)=>{
     node?.scrollIntoView({block:'nearest',inline:'nearest'})
   },[])
-  const found=rows.filter(r=>(!modality||r.modality===modality)&&[r.institution,r.city,r.course,r.uf].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>sort==='nome'?(course?a.course.localeCompare(b.course):a.institution.localeCompare(b.institution)):sort==='matriculas'?b.enrolled-a.enrolled:(summarize([b]).dropout.value??-1)-(summarize([a]).dropout.value??-1))
+  const normalizedQuery=normalizeSearch(query)
+  const found=rows.filter(r=>(!modality||r.modality===modality)&&normalizeSearch([r.institution,r.city,r.course,r.uf].join(' ')).includes(normalizedQuery)).sort((a,b)=>sort==='nome'?(course?a.course.localeCompare(b.course):a.institution.localeCompare(b.institution)):sort==='matriculas'?b.enrolled-a.enrolled:(summarize([b]).dropout.value??-1)-(summarize([a]).dropout.value??-1))
   const compared=rows.filter(r=>selected.includes(r.id))
   const toggle=(row:Row)=>{
     setProblem('')
@@ -200,7 +207,8 @@ function Indicators({rows,prior,f}:{rows:Row[];prior:Row[];f:Filters}){
 function Intelligence({rows,prior,limits,go,focus}:{rows:Row[];prior:Row[];limits:typeof initialLimits;go:(p:string)=>void;focus:string}){
   const alerts=detect(rows,prior,limits)
   const names=['Evasão elevada','Crescimento da evasão','Retenção elevada','Desempenho baixo']
-  const [filter,setFilter]=useState(focus)
+  const [selectedRule,setFilter]=useState(focus)
+  const filter=names.includes(selectedRule)?selectedRule:''
   useEffect(()=>setFilter(focus),[focus])
   const filtered=alerts.filter(a=>!filter||a.name===filter)
   return <><div className="metrics">{names.map((name,i)=><Metric key={name} label={name} value={number(alerts.filter(a=>a.name===name).length)} icon={[TriangleAlert,ChartNoAxesCombined,Users,Activity][i]} color={['blue','sky','mint','purple'][i]} detail="Ocorrências no recorte"/>)}</div>
@@ -210,8 +218,6 @@ function Intelligence({rows,prior,limits,go,focus}:{rows:Row[];prior:Row[];limit
     </Panel></>
 }
 type ScenarioKey = 'a'|'b'
-type Scenario = {a:Weights;b:Weights}
-const scenarioDefaults:Scenario={a:defaultWeights,b:[20,50,30]}
 function decision(rows:Row[], level:string, weights:Weights){
   try {return {data:rank(rows.filter(r=>r.level===level),weights),error:''}}
   catch(error){return {data:null,error:(error as Error).message}}
@@ -287,27 +293,32 @@ const institutionPaths=['/','/estudantes','/cursos','/instituicoes','/infraestru
 const researcherPaths=routes.map(r=>r[0]).filter(r=>r!=='/configuracoes')
 function App(){
   const [location,setLocation]=useState(window.location.pathname+window.location.search)
-  const [f,setFilters]=useState(defaults)
   const [profile,setProfileState]=useState(profiles[0])
   const [mobile,setMobile]=useState(false)
   const menuRef=useRef<HTMLElement>(null)
   const menuToggleRef=useRef<HTMLButtonElement>(null)
   const menuCloseRef=useRef<HTMLButtonElement>(null)
   const [help,setHelp]=useState(false)
-  const [scenario,setScenario]=useState(scenarioDefaults)
-  const [level,setLevel]=useState<string>(levels[0])
-  const [limits,setLimits]=useState(initialLimits)
   const [path,search]=location.split('?')
   const params=new URLSearchParams(search)
-  const scenarioKey:ScenarioKey=params.get('cenario')==='b'?'b':'a'
-  const changeScenario=(key:ScenarioKey)=>{
-    const next='/simulador?cenario='+key
+  const context=readAnalysisContext(params)
+  const {filters:f,scenario,level,limits}=context
+  const withContext=(next:string)=>analysisUrl(next,context)
+  const replaceUrl=(next:string)=>{
     window.history.replaceState(null,'',next)
     setLocation(next)
   }
+  const updateContext=(change:Partial<AnalysisContext>)=>replaceUrl(analysisUrl(location,{...context,...change}))
+  const setFilters=(filters:Filters)=>updateContext({filters})
+  const setScenario=(scenario:Scenario)=>updateContext({scenario})
+  const setLevel=(level:string)=>updateContext({level})
+  const setLimits=(limits:typeof initialLimits)=>updateContext({limits})
+  const scenarioKey:ScenarioKey=params.get('cenario')==='b'?'b':'a'
+  const changeScenario=(key:ScenarioKey)=>replaceUrl(withContext('/simulador?cenario='+key))
   const route=routes.find(r=>r[0]===path)
   const allowed=profile==='Sociedade'?publicPaths:profile==='Instituição de ensino'?institutionPaths:profile==='Pesquisador'?researcherPaths:routes.map(r=>r[0])
-  const go=(next:string)=>{
+  const go=(path:string)=>{
+    const next=withContext(path)
     if(window.location.pathname+window.location.search!==next)window.history.pushState(null,'',next)
     setLocation(next);setMobile(false);window.scrollTo(0,0)
   }
@@ -375,10 +386,10 @@ function App(){
         }
       }}>
       {mobile&&<button ref={menuCloseRef} className="icon-button menu-close" aria-label="Fechar menu" onClick={()=>setMobile(false)}><X size={21}/></button>}
-      <a className="brand" href="/" onClick={e=>{e.preventDefault();go('/')}}><span className="brand-icon"><i/><i/><i/></span><span><strong>Nexo<em>Edu</em></strong><small>Inteligência Educacional</small></span></a>
+      <a className="brand" href={withContext('/')} onClick={e=>{e.preventDefault();go('/')}}><span className="brand-icon"><i/><i/><i/></span><span><strong>Nexo<em>Edu</em></strong><small>Inteligência Educacional</small></span></a>
       <nav aria-label="Menu principal">{navGroups.map(([label,start,end])=>{
         const items=routes.slice(start,end).filter(r=>allowed.includes(r[0]))
-        return items.length>0&&<div className="nav-group" key={label}><p>{label}</p>{items.map(([url,name,Icon])=><a key={url} className={path===url?'active':''} aria-current={path===url?'page':undefined} href={url} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(url)}}}><Icon size={18}/><span>{name}</span>{path===url&&<ChevronRight size={14} className="active-arrow"/>}</a>)}</div>
+        return items.length>0&&<div className="nav-group" key={label}><p>{label}</p>{items.map(([url,name,Icon])=><a key={url} className={path===url?'active':''} aria-current={path===url?'page':undefined} href={withContext(url)} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(url)}}}><Icon size={18}/><span>{name}</span>{path===url&&<ChevronRight size={14} className="active-arrow"/>}</a>)}</div>
       })}</nav>
       <div className="sidebar-footer"><span className="status-dot"/><div><strong>Ambiente demonstrativo</strong><small>NexoEdu · v1.0</small></div></div>
     </aside>
