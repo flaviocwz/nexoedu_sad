@@ -3,11 +3,12 @@ import {createRoot} from 'react-dom/client'
 import {Activity,ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,BookOpen,BrainCircuit,Building2,CalendarDays,ChartNoAxesCombined,ChevronDown,ChevronRight,CircleHelp,Database,Download,FileText,FlaskConical,GraduationCap,House,Info,Layers3,Lightbulb,MapPin,Menu,Printer,RotateCcw,Search,Settings,SlidersHorizontal,TriangleAlert,Users,Wrench,X} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 import type {ReactNode} from 'react'
-import {defaults,criteria,detect,initialLimits,levels,localRepository,observations,places,rank,regions,resources,source,summarize,validate,years} from './domain'
+import {defaults,criteria,detect,initialLimits,levels,localRepository,observations,places,regions,resources,source,summarize,validate,years} from './domain'
 import type {Filters,Row,Weights} from './domain'
 import {Bars,BrazilMap,Donut,Lines,number,pct} from './charts'
 import {analysisUrl,readAnalysisContext,scenarioDefaults} from './analysis-context'
 import type {AnalysisContext,Scenario} from './analysis-context'
+import {decision,downloadCsv,indicatorCsv,scenarioCsv,scenarioReport,scopeName} from './reports'
 import './style.css'
 
 const routes = [
@@ -28,7 +29,6 @@ const profiles = ['Gestor público','Instituição de ensino','Pesquisador','Soc
 const navGroups = [['VISÃO GERAL',0,6],['APOIO À DECISÃO',6,10],['GESTÃO',10,12]] as const
 const valid = validate(observations)
 const ageLabels = ['0–14 anos','15–17 anos','18–24 anos','25 anos ou mais']
-const scopeName = (f:Filters)=>[f.city,f.uf,f.region].filter(Boolean).join(' · ') || 'Brasil'
 const signed = (value:number,digits=1)=>(value>0?'+':'')+number(value,digits)
 function Select({label,value,options,onChange}:{label:string;value:string|number;options:(string|number|[string|number,string])[];onChange:(value:string)=>void}) {
   return <label className="field"><span>{label}</span><span className="select-wrap"><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{options.map(item=>{
@@ -47,17 +47,6 @@ function Table({heads,children}:{heads:string[];children:ReactNode}) {
   return <div className="table-wrap" tabIndex={0} role="region" aria-label="Tabela de dados"><table><thead><tr>{heads.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>
 }
 function Empty({children='Nenhum resultado para este recorte.'}:{children?:ReactNode}){return <div className="empty"><Info size={21}/><p>{children}</p></div>}
-function csv(name:string, rows:(string|number|null)[][]){
-  const data=rows.map(row=>row.map(value=>'"'+String(value??'N/D').replaceAll('"','""')+'"').join(';')).join('\r\n')
-  const url=URL.createObjectURL(new Blob(['\uFEFF'+data],{type:'text/csv;charset=utf-8'}))
-  const link=document.createElement('a');link.href=url;link.download=name+'.csv';link.click()
-  setTimeout(()=>URL.revokeObjectURL(url),1000)
-}
-function exportRows(rows:Row[],f:Filters) {
-  csv('nexoedu-indicadores',[[source,'Dados simulados','Cobertura parcial',f.year,scopeName(f),f.level||'Todos os níveis'],
-    ['Instituição','Região','UF','Município','Nível','Curso','Matrículas','Evasão (%)','Retenção (%)','Desempenho (%)',...resources],
-    ...rows.map(r=>{const m=summarize([r]);return [r.institution,r.region,r.uf,r.city,r.level,r.course,r.enrolled,m.dropout.value,m.retained.value,m.performance.value,...r.infrastructure.map(x=>x?'Disponível':'Indisponível')]})])
-}
 function Metrics({rows,prior}:{rows:Row[];prior:Row[]}){
   const m=summarize(rows),p=summarize(prior)
   const change=p.enrolled?(m.enrolled-p.enrolled)/p.enrolled*100:null
@@ -107,7 +96,7 @@ function Territory({f,rows,set}:{f:Filters;rows:Row[];set:(f:Filters)=>void}){
     else {const place=places.find(p=>p[1]===name);if(place)set({...f,region:place[0],uf:name,city:''})}
   }
   return <><div className="split-major">
-    <Panel title="Taxa de evasão por estado" sub="Selecione uma UF com cobertura na amostra"><BrazilMap items={stateItems} onSelect={pick}/><div className="map-key"><span>5%</span><i/><span>20%</span><span className="dot muted-dot"/> Sem dados</div></Panel>
+    <Panel title="Taxa de evasão por estado" sub="Selecione uma UF com cobertura na amostra"><BrazilMap items={stateItems} onSelect={pick}/><div className="map-key"><span>0%</span><i/><span>20%</span><span className="dot muted-dot"/> Sem dados</div></Panel>
     <Panel title="Evasão por região" sub="Taxa ponderada pela coorte"><Bars items={regionItems} onSelect={region=>set({...f,region,uf:'',city:''})}/><div className="territory-total"><span>Evasão no recorte</span><strong>{pct(summarize(rows).dropout.value)}</strong></div></Panel>
   </div>
   <Panel title={f.uf?'Comparação por município':'Comparação por UF'} sub="Selecione um território para detalhar o recorte nos gráficos.">
@@ -157,7 +146,7 @@ function Entities({rows,course}:{rows:Row[];course:boolean}){
     </div>
     <Panel title={course?'Oferta de cursos':'Catálogo de instituições'} sub="Selecione duas unidades do mesmo nível para comparar.">
       <div className="table-toolbar"><label className="search"><Search size={17}/><input aria-label="Buscar por nome ou município" placeholder="Buscar por nome ou município" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      {course&&<Select label="Modalidade" value={modality} options={[[ '', 'Todas'],'Presencial','Híbrida']} onChange={setModality}/>}
+      {course&&<Select label="Modalidade" value={modality} options={[[ '', 'Todas'],'Presencial','Híbrida','EaD']} onChange={setModality}/>}
       <Select label="Ordenar por" value={sort} options={[[ 'nome','Nome'],['matriculas','Matrículas'],['evasao','Evasão']]} onChange={setSort}/></div>
       {problem&&<p className="validation" role="alert">{problem}</p>}
       {!!compared.length&&<div className="compare"><strong>Comparação · {compared.length}/2 unidades</strong><button className="text-action" onClick={()=>{setSelected([]);setProblem('')}}>Limpar seleção</button></div>}
@@ -218,16 +207,13 @@ function Intelligence({rows,prior,limits,go,focus}:{rows:Row[];prior:Row[];limit
     </Panel></>
 }
 type ScenarioKey = 'a'|'b'
-function decision(rows:Row[], level:string, weights:Weights){
-  try {return {data:rank(rows.filter(r=>r.level===level),weights),error:''}}
-  catch(error){return {data:null,error:(error as Error).message}}
-}
 function Simulator({rows,f,level,setLevel,scenario,setScenario,active,setActive,go}:{rows:Row[];f:Filters;level:string;setLevel:(l:string)=>void;scenario:Scenario;setScenario:(s:Scenario)=>void;active:ScenarioKey;setActive:(key:ScenarioKey)=>void;go:(p:string)=>void}){
-  const a=decision(rows,level,scenario.a), b=decision(rows,level,scenario.b)
+  const report=scenarioReport(rows,level,scenario)
+  const {a,b,entries}=report
   const matches=new Map(b.data?.ordered.map(item=>[item.row.id,item]))
-  const exportScenario=()=>csv('nexoedu-cenarios',[[source,'Dados simulados',f.year,scopeName(f),level],
-    ['Critérios',...criteria],['Pesos A',...scenario.a],['Pesos B',...scenario.b],['Instituição','Posição A','Pontuação A','Posição B','Pontuação B','Contribuição evasão A','Contribuição retenção A','Contribuição desempenho A','Contribuição evasão B','Contribuição retenção B','Contribuição desempenho B'],
-    ...rows.filter(r=>r.level===level).map(r=>{const x=a.data?.ordered.find(i=>i.row.id===r.id),y=matches.get(r.id);return [r.institution,x?.position??null,x?.score??null,y?.position??null,y?.score??null,...(x?.contributions??[null,null,null]),...(y?.contributions??[null,null,null])]})])
+  const exportScenario=()=>downloadCsv('nexoedu-cenarios',scenarioCsv(report,f,level,scenario))
+  const changes=entries.flatMap(entry=>entry.delta?[{name:entry.row.institution,id:entry.row.id,delta:entry.delta}]:[])
+    .sort((x,y)=>Math.abs(y.delta)-Math.abs(x.delta)).slice(0,5)
   return <div className="decision-grid">
     <Panel title="Configurar cenários" sub="Defina pesos para os mesmos critérios nos cenários A e B.">
       <Select label="Nível de comparação" value={level} options={f.level?[f.level]:[...levels]} onChange={setLevel}/>
@@ -237,6 +223,17 @@ function Simulator({rows,f,level,setLevel,scenario,setScenario,active,setActive,
       <p className="muted note">Pontuação = média ponderada dos critérios ativos, em escala de 0 a 100. Valores maiores indicam maior prioridade no cenário.</p>
     </Panel>
     <div className="stack">
+      <div className="ranking-overview">
+        {([['A',a],['B',b]] as const).map(([key,result])=>
+          <Panel key={key} title={'Top 5 · Cenário '+key}>
+            {result.data?.ordered.length?<ol className="ranking-list">{result.data.ordered.slice(0,5).map(entry=>
+              <li key={entry.row.id}><span>{entry.row.institution}</span><b>{number(entry.score,2)}</b></li>)}</ol>:<p className="muted">Sem posições disponíveis.</p>}
+          </Panel>)}
+        <Panel title="Maiores mudanças" sub="Do cenário A para o B" className="ranking-moves">
+          {changes.length?<ul className="ranking-list">{changes.map(entry=>
+            <li key={entry.id}><span>{entry.name}</span><b>{entry.delta>0?'↑':'↓'} {Math.abs(entry.delta)}</b></li>)}</ul>:<p className="muted">Sem mudança entre posições comparáveis.</p>}
+        </Panel>
+      </div>
       <Panel title="Comparação de prioridades" sub={level+' · '+scopeName(f)+' · '+f.year} action={<button className="secondary" onClick={exportScenario} disabled={!!(a.error||b.error)}><Download size={16}/> CSV</button>}>
         {a.error&&<p className="validation" role="alert">Cenário A · {a.error}</p>}{b.error&&<p className="validation" role="alert">Cenário B · {b.error}</p>}
         {(a.data?.ordered.length||b.data?.ordered.length)?<Table heads={['Instituição','Posição A','Pontos A','Posição B','Pontos B','Δ posição','Δ pontos']}>
@@ -245,7 +242,7 @@ function Simulator({rows,f,level,setLevel,scenario,setScenario,active,setActive,
           })}</Table>:<Empty>Sem alternativas elegíveis. Verifique o recorte e os pesos.</Empty>}
         {([['A',a],['B',b]] as const).map(([name,s])=>!!s.data?.excluded.length&&<details className="note" key={name}><summary>Cenário {name} · {s.data.excluded.length} sem indicador em critério ativo</summary>{s.data.excluded.map(r=><p key={r.id}>{r.institution}</p>)}</details>)}
       </Panel>
-      <Panel title="Recomendações do cenário" icon={Lightbulb} className="insight"><button className="primary" disabled={!!(active==='a'?a.error:b.error)} onClick={()=>go('/recomendacoes?cenario='+active)}>Abrir recomendações do cenário {active.toUpperCase()} <ArrowRight size={16}/></button></Panel>
+      <Panel title="Recomendações do cenário" icon={Lightbulb} className="insight"><div className="scenario-actions"><button className="primary" disabled={!!(active==='a'?a.error:b.error)} onClick={()=>go('/recomendacoes?cenario='+active)}>Abrir recomendações do cenário {active.toUpperCase()} <ArrowRight size={16}/></button><button className="secondary" onClick={()=>go('/relatorios?modelo=cenarios')}><FileText size={16}/> Relatório A/B</button></div></Panel>
     </div>
   </div>
 }
@@ -270,13 +267,57 @@ function Recommendations({rows,f,level,scenario,keyName,limits,go}:{rows:Row[];f
     <Panel title="Critérios do cenário" icon={SlidersHorizontal}><Bars items={criteria.map((name,i)=>({name,value:weights[i]}))} unit=""/><p className="note muted">A ordem expressa prioridades para investigação. A base sintética tem cobertura parcial. A eficácia das ações exige avaliação independente.</p><button className="secondary" onClick={()=>go('/simulador?cenario='+keyName)}><ArrowLeft size={16}/> Voltar ao simulador</button></Panel>
   </div>
 }
-function Reports({f,rows,prior}:{f:Filters;rows:Row[];prior:Row[]}){
-  return <><div className="report-actions"><button className="secondary" onClick={()=>window.print()}><Printer size={17}/> Imprimir resumo</button><button className="primary" onClick={()=>exportRows(rows,f)}><Download size={17}/> Exportar CSV</button></div>
-    <Panel title="Resumo educacional" sub={[scopeName(f),f.level||'Todos os níveis',f.year,source].join(' · ')} className="report">
-      <p className="report-copy">Dados simulados com cobertura parcial. O resumo considera {rows.length} instituições no recorte. As taxas de evasão e retenção usam as coortes anuais elegíveis.</p>
-      <Metrics rows={rows} prior={prior}/><Trend f={f} kind="dropout"/>
-      <Table heads={['Nível','Matrículas','Instituições','Evasão','Retenção','Desempenho (%)']}>{levels.filter(l=>!f.level||l===f.level).map(l=>{const m=summarize(rows.filter(r=>r.level===l));return <tr key={l}><td>{l}</td><td>{number(m.enrolled)}</td><td>{m.units}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td><td>{number(m.performance.value,1)}</td></tr>})}</Table>
-    </Panel></>
+function Reports({f,rows,prior,level,scenario,model,go}:{f:Filters;rows:Row[];prior:Row[];level:string;scenario:Scenario;model:'indicadores'|'cenarios';go:(path:string)=>void}){
+  const isScenario=model==='cenarios'
+  const report=isScenario?scenarioReport(rows,level,scenario):null
+  const reportError=report?[report.a.error,report.b.error].filter(Boolean).join(' '):''
+  const available=report?report.entries.length>0&&!reportError:rows.length>0
+  const title=isScenario?'Relatório de cenários A/B':'Relatório de indicadores'
+  const scope=isScenario?level:f.level||'Todos os níveis'
+  const columns=f.uf&&!f.city?'Município':'UF'
+  const groups=[...new Set(rows.map(row=>columns==='UF'?row.uf:row.city))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+  return <>
+    <div className="report-toolbar">
+      <div className="segment" aria-label="Modelo de relatório">
+        <button aria-pressed={!isScenario} onClick={()=>go('/relatorios')}>Indicadores</button>
+        <button aria-pressed={isScenario} onClick={()=>go('/relatorios?modelo=cenarios')}>Cenários A/B</button>
+      </div>
+      <div className="report-actions">
+        <button className="secondary" disabled={!available} onClick={()=>window.print()}><Printer size={17}/> Imprimir / Salvar PDF</button>
+        <button className="primary" disabled={!available} onClick={()=>report?downloadCsv('nexoedu-cenarios',scenarioCsv(report,f,level,scenario)):downloadCsv('nexoedu-indicadores',indicatorCsv(rows,f))}><Download size={17}/> Exportar CSV</button>
+      </div>
+    </div>
+    <Panel title={title} sub={[scopeName(f),scope,f.year,source].join(' · ')} className="report">
+      <p className="report-copy">Dados simulados · Cobertura parcial · {report?report.entries.length:rows.length} instituições no recorte</p>
+      {reportError&&<p className="validation" role="alert">{reportError}</p>}
+      {!available&&!reportError&&<Empty/>}
+      {available&&(report?<>
+        <Table heads={['Cenário',...criteria]}>{(['a','b'] as const).map(key=><tr key={key}><td>{key.toUpperCase()}</td>{scenario[key].map((weight,index)=><td key={criteria[index]}>{weight}</td>)}</tr>)}</Table>
+        <p className="note muted">Pontuação de 0 a 100. A variação positiva indica que a instituição subiu no ranking B.</p>
+        <Table heads={['Instituição','Posição A','Pontos A','Posição B','Pontos B','Variação']}>
+          {report.entries.map(entry=><tr key={entry.row.id}>
+            <td><strong>{entry.row.institution}</strong><small className="cell-note">{entry.row.city}/{entry.row.uf}</small>
+            {entry.missingA.length>0&&<small className="cell-note">Excluída de A · sem {entry.missingA.join(', ')}</small>}
+            {entry.missingB.length>0&&<small className="cell-note">Excluída de B · sem {entry.missingB.join(', ')}</small>}
+            {entry.a&&<small className="cell-note">Contribuições A · {entry.a.contributions.map((value,index)=>criteria[index]+' '+number(value,2)).join(' · ')}</small>}
+            {entry.b&&<small className="cell-note">Contribuições B · {entry.b.contributions.map((value,index)=>criteria[index]+' '+number(value,2)).join(' · ')}</small>}</td>
+            <td>{entry.a?.position??'N/D'}</td><td>{number(entry.a?.score??null,2)}</td>
+            <td>{entry.b?.position??'N/D'}</td><td>{number(entry.b?.score??null,2)}</td><td>{entry.delta===null?'N/D':signed(entry.delta,0)}</td>
+          </tr>)}
+        </Table>
+      </>:<>
+        <Metrics rows={rows} prior={prior}/><Trend f={f} kind="dropout"/>
+        <Table heads={[columns,'Nível','Matrículas','Instituições','Evasão','Retenção','Desempenho (%)']}>
+          {groups.flatMap(group=>levels.flatMap(levelName=>{
+            const matching=rows.filter(row=>(columns==='UF'?row.uf:row.city)===group&&row.level===levelName)
+            if(!matching.length)return []
+            const m=summarize(matching)
+            return [<tr key={group+levelName}><td>{group}</td><td>{levelName}</td><td>{number(m.enrolled)}</td><td>{m.units}</td><td>{pct(m.dropout.value)}</td><td>{pct(m.retained.value)}</td><td>{number(m.performance.value,1)}</td></tr>]
+          }))}
+        </Table>
+      </>)}
+    </Panel>
+  </>
 }
 function Administration({profile,setProfile,limits,setLimits}:{profile:string;setProfile:(p:string)=>void;limits:typeof initialLimits;setLimits:(x:typeof initialLimits)=>void}){
   const [tab,setTab]=useState('Catálogo de fontes')
@@ -359,7 +400,7 @@ function App(){
       case '/inteligencia':return <Intelligence rows={rows} prior={prior} limits={limits} go={go} focus={params.get('regra')??''}/>
       case '/simulador':return <Simulator rows={rows} f={f} level={decisionLevel} setLevel={setLevel} scenario={scenario} setScenario={setScenario} active={scenarioKey} setActive={changeScenario} go={go}/>
       case '/recomendacoes':return <Recommendations rows={rows} f={f} level={decisionLevel} scenario={scenario} keyName={scenarioKey} limits={limits} go={go}/>
-      case '/relatorios':return <Reports rows={rows} f={f} prior={prior}/>
+      case '/relatorios':return <Reports rows={rows} f={f} prior={prior} level={decisionLevel} scenario={scenario} model={params.get('modelo')==='cenarios'?'cenarios':'indicadores'} go={go}/>
       case '/configuracoes':return <Administration profile={profile} setProfile={changeProfile} limits={limits} setLimits={setLimits}/>
     }
   }
@@ -391,15 +432,16 @@ function App(){
         const items=routes.slice(start,end).filter(r=>allowed.includes(r[0]))
         return items.length>0&&<div className="nav-group" key={label}><p>{label}</p>{items.map(([url,name,Icon])=><a key={url} className={path===url?'active':''} aria-current={path===url?'page':undefined} href={withContext(url)} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(url)}}}><Icon size={18}/><span>{name}</span>{path===url&&<ChevronRight size={14} className="active-arrow"/>}</a>)}</div>
       })}</nav>
-      <div className="sidebar-footer"><span className="status-dot"/><div><strong>Ambiente demonstrativo</strong><small>NexoEdu · v1.0</small></div></div>
+      <div className="sidebar-footer"><span className="status-dot"/><div><strong>Ambiente demonstrativo</strong><small>NexoEdu · Base v2.0</small></div></div>
     </aside>
     <div className="workspace" inert={mobile}>
       <header className="topbar"><div className="breadcrumb"><button ref={menuToggleRef} className="icon-button menu-toggle" aria-label="Abrir menu" aria-controls="menu-lateral" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Menu size={22}/></button><House size={16}/><span>NexoEdu</span><ChevronRight size={14}/><strong>{route?.[1]??'Página indisponível'}</strong></div>
         <div className="top-actions"><button className="icon-button help-button" onClick={()=>setHelp(!help)} aria-label="Sobre os dados" aria-expanded={help}><CircleHelp size={20}/></button><div className="profile-control"><div className="avatar">{profile.split(' ').slice(0,2).map(p=>p[0]).join('').toUpperCase()}</div><Select label="Perfil demonstrativo" value={profile} options={profiles} onChange={changeProfile}/></div></div>
       </header>
-      {help&&<div className="help-popover" role="status"><strong>Sobre os dados</strong><p>Os indicadores usam uma amostra local sintética, com cobertura parcial em 12 UFs. Os perfis alteram o menu da demonstração.</p></div>}
+      {help&&<div className="help-popover" role="status"><strong>Sobre os dados</strong><p>Os indicadores usam uma amostra sintética com instituições fictícias nas 27 UFs. Os perfis alteram o menu da demonstração.</p></div>}
       <main id="conteudo" tabIndex={-1}>
-        <div className="page-heading"><div><h1>{route?.[3]??'Página indisponível'}</h1><p>{route?.[4]}</p></div><Badge tone="demo"><FlaskConical size={15}/> Dados simulados</Badge></div>
+        <div className="page-heading"><div><h1>{route?.[3]??'Página indisponível'}</h1><p>{route?.[4]}</p></div><Badge tone="demo"><FlaskConical size={15}/> Amostra simulada · 27 UFs</Badge></div>
+        {path==='/'&&<p className="active-scope"><MapPin size={15}/> {scopeName(f)} <span>·</span> {f.year} <span>·</span> {f.level||'Todos os níveis'}</p>}
         {route&&allowed.includes(route[0])&&path!=='/configuracoes'&&<div className="filters" aria-label="Filtros de análise">
           <div className="filter-icon" title="Filtros de análise"><SlidersHorizontal size={19}/></div>
           <Select label="Região" value={f.region} options={[[ '', 'Brasil'],...regions]} onChange={region=>setFilters({...f,region,uf:'',city:''})}/>

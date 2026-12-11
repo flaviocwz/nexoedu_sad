@@ -2,7 +2,7 @@
 
 O NexoEdu é um protótipo de sistema de apoio à decisão para educação. A ideia é observar indicadores como evasão e retenção, escolher critérios e ver como os pesos mudam a ordem de prioridade das instituições.
 
-Os registros foram gerados para a demonstração. A amostra inclui cinco regiões, 12 UFs e 24 municípios, de 2022 a 2026. As instituições são fictícias e os indicadores descrevem apenas esse recorte.
+Os registros foram gerados para a demonstração. A amostra inclui cinco regiões, 27 UFs e 53 municípios, de 2022 a 2026. As instituições são fictícias e os indicadores descrevem apenas esse recorte.
 
 ## Como rodar
 
@@ -21,12 +21,15 @@ Abra o endereço que o Vite mostrar no terminal. Para testar pelo celular, conec
 2. Em **Inteligência**, abra um alerta e confira o indicador e o limite que disparou a regra.
 3. Em **Simulador**, altere os pesos dos cenários A e B. Expanda a linha de uma instituição para ver quantos pontos vieram de cada critério.
 4. Abra **Recomendações** pelo botão do cenário que você acabou de editar. Voltar ao Simulador mantém esse cenário selecionado.
-5. Exporte o CSV da comparação no Simulador. Em **Relatórios**, você também pode baixar o CSV de indicadores ou imprimir um resumo do recorte.
+5. Exporte o CSV da comparação no Simulador. Em **Relatórios**, você também pode escolher entre Indicadores e Cenários A/B, baixar o CSV ou imprimir a prévia. A opção de salvar em PDF fica no painel de impressão do navegador.
+
+A [metodologia da base v2.0](docs/ANALISE_TECNICA.md#calibração-da-base-v20) descreve as referências do Inep e os limites da amostra.
 
 ## Como o código está dividido
 
 - `src/domain.ts` gera os registros e reúne os filtros, cálculos, regras de alerta e ranking.
 - `src/main.tsx` reúne as telas, o estado compartilhado, a navegação e as exportações.
+- `src/reports.ts` prepara os mesmos resultados A/B para a tela e o CSV e monta a exportação de indicadores.
 - `src/charts.tsx` monta os gráficos e o mapa estadual. A geometria em `public/brasil.geojson` foi adaptada do [Click That ’Hood](https://github.com/codeforamerica/click_that_hood/blob/master/public/data/brazil-states.geojson).
 
 ## Verificações
