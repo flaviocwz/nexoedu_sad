@@ -7,11 +7,19 @@ export const places = [
   ['Nordeste','PE','Recife','Caruaru'], ['Centro-Oeste','GO','Goiânia','Anápolis'],
   ['Centro-Oeste','MT','Cuiabá','Rondonópolis'], ['Sudeste','SP','São Paulo','Campinas'],
   ['Sudeste','MG','Belo Horizonte','Uberlândia'], ['Sudeste','RJ','Rio de Janeiro','Niterói'],
-  ['Sul','PR','Curitiba','Londrina'], ['Sul','RS','Porto Alegre','Pelotas']
+  ['Sul','PR','Curitiba','Londrina'], ['Sul','RS','Porto Alegre','Pelotas'],
+  ['Norte','AC','Rio Branco','Cruzeiro do Sul'], ['Norte','AP','Macapá','Santana'],
+  ['Norte','RO','Porto Velho','Ji-Paraná'], ['Norte','RR','Boa Vista','Rorainópolis'],
+  ['Norte','TO','Palmas','Araguaína'], ['Nordeste','AL','Maceió','Arapiraca'],
+  ['Nordeste','CE','Fortaleza','Sobral'], ['Nordeste','MA','São Luís','Imperatriz'],
+  ['Nordeste','PB','João Pessoa','Campina Grande'], ['Nordeste','PI','Teresina','Parnaíba'],
+  ['Nordeste','RN','Natal','Mossoró'], ['Centro-Oeste','DF','Brasília'],
+  ['Centro-Oeste','MS','Campo Grande','Dourados'], ['Sudeste','ES','Vitória','Linhares'],
+  ['Sul','SC','Florianópolis','Joinville']
 ]
 export const regions = [...new Set(places.map(p => p[0]))]
 export const resources = ['Acessibilidade','Conectividade','Laboratórios','Bibliotecas']
-export const source = 'Base sintética NexoEdu · v1.0'
+export const source = 'Base sintética NexoEdu · v2.0'
 export type Filters = {year:number; region:string; uf:string; city:string; level:string}
 export const defaults: Filters = {year:2026, region:'',uf:'',city:'',level:''}
 export type Row = {
@@ -19,22 +27,50 @@ export type Row = {
   institution:string; course:string; modality:string; network:string; enrolled:number;
   dropout:number|null; retained:number|null; performance:number|null; infrastructure:boolean[]; age:number[];
 }
-const networks = ['Municipal','Estadual','Federal','Privada']
-const courses = [['Ensino Fundamental','Ensino Médio'],['Técnico em Informática','Técnico em Gestão'],['Licenciatura em Educação','Bacharelado em Administração']]
+const profilesByLevel = [
+  {courses:['Ensino Fundamental','Ensino Médio'], sizes:[190,440,820,1190], growth:.006, retention:3},
+  {courses:['Técnico em Informática','Técnico em Administração','Técnico em Logística'], sizes:[75,140,285,510], growth:.035, retention:8},
+  {courses:['Licenciatura em Pedagogia','Bacharelado em Administração','Tecnologia em Sistemas para Internet'], sizes:[90,220,590,1350], growth:.026, retention:10},
+]
+const institutionNames = [
+  ['Escola Horizonte','Escola Caminhos','Colégio Veredas','Escola Estação'],
+  ['Centro Técnico Horizonte','Instituto Trilhas','Escola Técnica Veredas','Centro Técnico Estação'],
+  ['Faculdade Ipê','Centro Universitário Veredas','Faculdade Estação','Instituto Superior Caminhos'],
+]
+const ageWeights = [
+  [.83,.16,.008], [.06,.31,.38], [.001,.07,.60],
+]
+const largeMarkets = new Set(['SP','RJ','MG','BA','PR','RS','CE','PE','DF'])
 export const observations: Row[] = places.flatMap(([region,uf,...cities],s) =>
-  cities.flatMap((city,c) => levels.flatMap((level,l) => [0,1].flatMap(u =>
-    years.map((year,y) => {
-      const id = uf + '-' + c + l + u
-      const seed = s * 13 + c * 7 + l * 11 + u * 17
-      const enrolled = [890,286,475][l] + (seed * 43 % 405) + y * (13 + seed % 26)
-      const rate = 3.6 + (seed * 19 % 125) / 10 + (4-y) * .52 + (s < 2 ? 3.7 : 0) + (y===4 && seed%11===0 ? 4.3 : 0)
-      const age = [Math.floor(enrolled * [0.57,0.04,0.01][l]),Math.floor(enrolled * [0.38,0.41,0.08][l]),Math.floor(enrolled * [0.04,0.34,0.66][l])]
-      return {id,year,level,region,uf,city,institution:`${['Escola Horizonte','Instituto Veredas','Faculdade Ipê'][l]} ${u ? 'do Vale' : 'do Parque'} · ${city}`,
-        course:courses[l][u],modality:l && (seed%4===0) ? 'Híbrida' : 'Presencial',network:networks[seed%4],enrolled,
-        dropout:Math.round(enrolled*rate/100),retained:Math.round(enrolled*(6 + seed*3%22)/100),
-        performance:seed%23===0 ? null : 52 + (seed*7+y*2)%40,
-        infrastructure:resources.map((_,i)=>(seed*7+i*17+y*3)%100 < [79,88,72,76][i]), age:[...age,enrolled-age.reduce((a,b)=>a+b,0)]}
-    })))))
+  cities.flatMap((city,c) => levels.flatMap((level,l) => {
+    const profile=profilesByLevel[l]
+    const offerings=2+Number(c===0 && (l===0 || largeMarkets.has(uf)))+Number(c===0 && l===0 && largeMarkets.has(uf))
+    return institutionNames[l].slice(0,offerings).flatMap((name,u)=> {
+      const id=uf+'-'+c+l+u
+      const seed=s*131+c*43+l*73+u*17
+      const network=l===0
+        ? (u%3===0?'Municipal':u%3===1?'Estadual':'Privada')
+        : l===1
+          ? (seed%10<6?(seed%2===0?'Estadual':'Federal'):'Privada')
+          : (seed%10<2?(seed%2===0?'Federal':'Estadual'):'Privada')
+      const modality=l===2 && network==='Privada' && seed%3!==0?'EaD':l===1 && seed%5===0?'Híbrida':'Presencial'
+      const course=profile.courses[u%profile.courses.length]
+      const size=profile.sizes[(seed*7)%profile.sizes.length]
+      return years.map((year,y)=>{
+        const enrolled=Math.round(size*(1+profile.growth*y)*(c===0?1.18:.82)*(0.84+(seed%21)/50))
+        const baseRate=l===0?(u%2===0?.5:2.7):l===1?5.8:8.2
+        const variation=(seed%31)/10+(y===4 && seed%19===0?3.8:0)
+        const rate=baseRate+variation+(modality==='EaD'?3:0)-(l===0?.08:.22)*y
+        const weights=l===0 && u%2===1?[.10,.82,.07]:ageWeights[l]
+        const age=weights.map(share=>Math.floor(enrolled*share))
+        return {id,year,level,region,uf,city,institution:name+' · '+city,course,modality,network,enrolled,
+          dropout:Math.round(enrolled*rate/100),retained:Math.round(enrolled*(profile.retention+seed%12)/100),
+          performance:seed%23===0?null:53+(seed*7+y*2)%40,
+          infrastructure:resources.map((_,i)=>(seed*7+i*17+y*3)%100<[79,88,72,76][i]),
+          age:[...age,enrolled-age.reduce((sum,value)=>sum+value,0)]}
+      })
+    })
+  })))
 export const localRepository = {
   read: (f:Filters) => observations.filter(r => r.year===f.year && (!f.region || r.region===f.region) && (!f.uf || r.uf===f.uf) && (!f.city || r.city===f.city) && (!f.level || r.level===f.level))
 }

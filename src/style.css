@@ -173,3 +173,36 @@ input[type=checkbox],input[type=range]{accent-color:#07866b}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 @media print{.sidebar,.topbar,.filters,.report-actions,.skip,.help-popover,.data-footer{display:none!important}.workspace{margin:0}main{padding:0;display:block}.page-heading{margin-bottom:15px}.report{box-shadow:none}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.report table{font-size:11px}}
 @media(max-width:770px){.sidebar:not(.visible){visibility:hidden}.sidebar.visible{visibility:visible}}
+
+.active-scope{display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:#24496e;font-size:12px;font-weight:650;margin:-5px 0 0}
+.active-scope svg{color:#07816b}
+.ranking-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ranking-moves{grid-column:1/-1}
+.ranking-list{display:grid;gap:5px;padding-left:18px;font-size:12px}
+ol.ranking-list{list-style:decimal}
+ul.ranking-list{list-style:none;padding:0}
+.ranking-list li{padding:5px 0;border-bottom:1px solid #eaf0f7}
+.ranking-list li span{overflow-wrap:anywhere}
+.ranking-list b{margin-left:8px;color:#125a99;white-space:nowrap}
+.report-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.report-toolbar .segment{margin:0}
+.report .cell-note{white-space:normal;min-width:150px}
+.bar-track i{transition:width .2s ease-out}
+@media(max-width:470px){.ranking-overview{grid-template-columns:minmax(0,1fr)}}
+@media print{
+  @page{size:A4;margin:14mm 11mm 17mm;@bottom-left{content:"NexoEdu · Dados simulados";font-size:9pt}@bottom-right{content:counter(page) " / " counter(pages);font-size:9pt}}
+  .report-toolbar,.page-heading,.active-scope{display:none!important}
+  .report{padding:0;border:0}
+  .report .panel-heading,.report .metric{break-inside:avoid}
+  .report .table-wrap{overflow:visible;max-width:none}
+  .report th,.report td{white-space:normal;padding:4px 5px}
+  .report .cell-note{min-width:0}
+  .report thead{display:table-header-group}
+  .report tr{break-inside:avoid}
+  .report .metrics + [role=img]{break-inside:avoid}
+}
+.scenario-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media print{
+  .report [role=img]>div:first-child{width:100%!important}
+  .report [role=img] canvas{width:100%!important}
+}

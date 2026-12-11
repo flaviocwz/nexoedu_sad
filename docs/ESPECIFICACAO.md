@@ -35,7 +35,7 @@ Seleção de perfil adapta menu e contexto. Não constitui autenticação ou aut
 | RF09 | Inteligência | Detectar indicadores críticos e variações por regras transparentes. |
 | RF10 | Simulação | Ajustar pesos, recalcular prioridades, comparar cenários A/B e restaurar padrões. |
 | RF11 | Recomendações | Apresentar prioridade, fatores contribuintes, sugestões condicionais e limitações. |
-| RF12 | Relatórios | Exportar CSV filtrado e resumo imprimível com critérios e origem. |
+| RF12 | Relatórios | Exportar CSV e prévia imprimível de indicadores ou cenários A/B, com critérios, recorte e origem. |
 | RF13 | Perfis | Alterar modo de visualização e escopo demonstrativo. |
 | RF14 | Administração | Consultar fontes, qualidade, versão da base e configurações. |
 | RF15 | Rastreabilidade | Exibir período, definição, cobertura e fonte de cada indicador. |
@@ -64,7 +64,7 @@ Rotas sugeridas; nomes e composição devem acompanhar as futuras referências P
 | `/inteligencia` | Inteligência e mineração | Alertas por limiares, mudanças temporais, padrões exploratórios e evidências. |
 | `/simulador` | Simulação de cenários | Escopo, critérios, pesos, ranking, comparação A/B, reset e exportação. |
 | `/recomendacoes` | Central de recomendações | Prioridades, justificativas, sugestões, limitações e vínculo ao cenário. |
-| `/relatorios` | Relatórios | Prévia, filtros, resumo imprimível e CSV. |
+| `/relatorios` | Relatórios | Prévia de indicadores por território e de comparação A/B, filtros, impressão e CSV. |
 | `/configuracoes` | Administração | Catálogo de fontes, versão, qualidade, perfil e parâmetros demonstrativos. |
 
 Shell: menu lateral, barra superior, identificação de perfil, filtros contextuais, breadcrumb, área de conteúdo e indicação de dados simulados. Busca global opcional; se oferecida, deve pesquisar entidades realmente existentes. Não implementar botão de notificação sem função.
