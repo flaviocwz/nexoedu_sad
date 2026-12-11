@@ -15,7 +15,7 @@ npm run dev
 
 Abra o endereço que o Vite mostrar no terminal. Para testar pelo celular, conecte o PC e o celular à mesma rede e inicie o servidor com `npm run dev -- --host 0.0.0.0 --port 3000`. Abra no celular o endereço da linha **Network**.
 
-No celular, use a barra inferior para abrir as telas principais ou **Mais** para ver as demais. Toque em **Filtros** para editar o recorte de ano, território e nível. As tabelas largas podem ser roladas na horizontal.
+No celular, use a barra inferior para abrir as telas principais ou **Mais** para ver as demais e escolher o tema da interface. A opção **Sistema** segue a preferência do aparelho. Toque em **Filtros** para editar o recorte de ano, território e nível. As tabelas largas podem ser roladas na horizontal.
 
 ## Roteiro para apresentação
 

@@ -9,6 +9,7 @@ import {Bars,BrazilMap,Donut,Lines,number,pct} from './charts'
 import {analysisUrl,readAnalysisContext,scenarioDefaults} from './analysis-context'
 import type {AnalysisContext,Scenario} from './analysis-context'
 import {decision,downloadCsv,indicatorCsv,scenarioCsv,scenarioReport,scopeName} from './reports'
+import {DarkCharts,themes,useMobileTheme} from './theme'
 import './style.css'
 
 const routes = [
@@ -333,6 +334,7 @@ const publicPaths=['/','/territorios','/estudantes','/indicadores']
 const institutionPaths=['/','/estudantes','/cursos','/instituicoes','/infraestrutura','/indicadores','/inteligencia','/simulador','/recomendacoes','/relatorios']
 const researcherPaths=routes.map(r=>r[0]).filter(r=>r!=='/configuracoes')
 function App(){
+  const {theme,dark,darkCharts,choose}=useMobileTheme()
   const [location,setLocation]=useState(window.location.pathname+window.location.search)
   const [profile,setProfileState]=useState(profiles[0])
   const [mobile,setMobile]=useState(false)
@@ -413,7 +415,7 @@ function App(){
       case '/configuracoes':return <Administration profile={profile} setProfile={changeProfile} limits={limits} setLimits={setLimits}/>
     }
   }
-  return <div className="app">
+  return <DarkCharts.Provider value={darkCharts}><div className="app" data-theme={dark?'dark':'light'}>
     <a href="#conteudo" className="skip" inert={mobile}>Ir para o conteúdo</a>
     <div className="scrim" data-open={mobile} onClick={()=>setMobile(false)} aria-hidden="true"/>
     <aside id="menu-lateral" ref={menuRef} className={'sidebar '+(mobile?'visible':'')}
@@ -425,7 +427,7 @@ function App(){
           setMobile(false)
         }
         if(event.key==='Tab'){
-          const controls=menuRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
+          const controls=menuRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), select:not([disabled])')
           if(!controls?.length)return
           const first=controls[0],last=controls[controls.length-1]
           if(event.shiftKey?document.activeElement===first:document.activeElement===last){
@@ -437,6 +439,7 @@ function App(){
       }}>
       {mobile&&<button ref={menuCloseRef} className="icon-button menu-close" aria-label="Fechar menu" onClick={()=>setMobile(false)}><X size={21}/></button>}
       <a className="brand" href={withContext('/')} onClick={e=>{e.preventDefault();go('/')}}><span className="brand-icon"><i/><i/><i/></span><span><strong>Nexo<em>Edu</em></strong><small>Inteligência Educacional</small></span></a>
+      <div className="mobile-theme-choice"><Select label="Tema da interface" value={theme} options={[...themes]} onChange={choose}/></div>
       <nav aria-label="Menu principal">{navGroups.map(([label,start,end])=>{
         const items=routes.slice(start,end).filter(r=>allowed.includes(r[0]))
         return items.length>0&&<div className="nav-group" key={label}><p>{label}</p>{items.map(([url,name,Icon])=><a key={url} className={path===url?'active':''} aria-current={path===url?'page':undefined} href={withContext(url)} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(url)}}}><Icon size={18}/><span>{name}</span>{path===url&&<ChevronRight size={14} className="active-arrow"/>}</a>)}</div>
@@ -490,6 +493,6 @@ function App(){
         </button>
       </nav>
     </div>
-  </div>
+  </div></DarkCharts.Provider>
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>)

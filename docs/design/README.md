@@ -21,3 +21,5 @@ Três pranchas PNG, com quatro telas cada, para orientar a implementação de co
 A barra usa uma cápsula de seleção que acompanha a troca de tela. O toque comprime brevemente o ícone e altera a forma da cápsula. O menu completo desliza sobre o conteúdo, acompanhado por uma transição de opacidade no fundo. Os filtros expandem no lugar, mantendo o recorte visível.
 
 As referências da Apple orientam o uso de vidro nas superfícies de navegação, a resposta ao toque e a continuidade entre estados. Na web, os efeitos são feitos com CSS. A interface respeita as preferências de movimento e transparência reduzidos e usa um fundo sólido quando o navegador não oferece desfoque. [Materiais](https://developer.apple.com/design/human-interface-guidelines/materials) · [Movimento](https://developer.apple.com/design/human-interface-guidelines/motion) · [Liquid Glass em componentes personalizados](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
+
+O menu móvel oferece os temas Sistema, Claro e Escuro. A preferência fica salva no navegador. Gráficos e tabelas usam cores próprias do tema ativo, e a impressão usa a versão clara.
