@@ -2,7 +2,7 @@ import {Fragment,StrictMode,useCallback,useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Activity,ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,BookOpen,BrainCircuit,Building2,CalendarDays,ChartNoAxesCombined,ChevronDown,ChevronRight,CircleHelp,Database,Download,FileText,FlaskConical,GraduationCap,House,Info,Layers3,Lightbulb,MapPin,Ellipsis,Printer,RotateCcw,Search,Settings,SlidersHorizontal,TriangleAlert,Users,Wrench,X} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
-import type {ReactNode} from 'react'
+import type {CSSProperties,ReactNode} from 'react'
 import {defaults,criteria,detect,initialLimits,levels,localRepository,observations,places,regions,resources,source,summarize,validate,years} from './domain'
 import type {Filters,Row,Weights} from './domain'
 import {Bars,BrazilMap,Donut,Lines,number,pct} from './charts'
@@ -388,6 +388,9 @@ function App(){
     allowed.includes('/simulador')?'/simulador':'/indicadores',
     allowed.includes('/relatorios')?'/relatorios':'/estudantes',
   ]).filter((url,index,items)=>allowed.includes(url)&&items.indexOf(url)===index)
+  const dockRoutes=routes.filter(([url])=>dockPaths.includes(url))
+  const dockPosition=dockRoutes.findIndex(([url])=>url===path)
+  const dockStyle={'--dock-count':dockRoutes.length+1,'--dock-position':dockPosition<0?dockRoutes.length:dockPosition} as CSSProperties
   const rows=localRepository.read(f),prior=localRepository.read({...f,year:f.year-1})
   const placesInRegion=places.filter(p=>!f.region||p[0]===f.region)
   const cities=placesInRegion.filter(p=>!f.uf||p[1]===f.uf).flatMap(p=>p.slice(2))
@@ -412,7 +415,7 @@ function App(){
   }
   return <div className="app">
     <a href="#conteudo" className="skip" inert={mobile}>Ir para o conteúdo</a>
-    {mobile&&<div className="scrim" onClick={()=>setMobile(false)} aria-hidden="true"/>}
+    <div className="scrim" data-open={mobile} onClick={()=>setMobile(false)} aria-hidden="true"/>
     <aside id="menu-lateral" ref={menuRef} className={'sidebar '+(mobile?'visible':'')}
       role={mobile?'dialog':undefined} aria-modal={mobile||undefined} aria-label={mobile?'Menu de navegação':undefined}
       onKeyDown={event=>{
@@ -450,7 +453,7 @@ function App(){
       </header>
       {help&&<div className="help-popover" role="status"><strong>Sobre os dados</strong><p>Os indicadores usam uma amostra sintética com instituições fictícias nas 27 UFs. Os perfis alteram o menu da demonstração.</p></div>}
       <main id="conteudo" tabIndex={-1}>
-        <div className="page-heading"><div><h1>{route?.[3]??'Página indisponível'}</h1><p>{route?.[4]}</p></div><Badge tone="demo"><FlaskConical size={15}/> Amostra simulada · 27 UFs</Badge></div>
+        <div className="page-heading" key={path}><div><h1>{route?.[3]??'Página indisponível'}</h1><p>{route?.[4]}</p></div><Badge tone="demo"><FlaskConical size={15}/> Amostra simulada · 27 UFs</Badge></div>
         {path==='/'&&<p className="active-scope"><MapPin size={15}/> {scopeName(f)} <span>·</span> {f.year} <span>·</span> {f.level||'Todos os níveis'}</p>}
         {route&&allowed.includes(route[0])&&path!=='/configuracoes'&&<section className="filter-section" aria-label="Filtros de análise">
           <button className="mobile-filter-toggle" aria-expanded={filtersOpen} aria-controls="filtros-analise" onClick={()=>setFiltersOpen(!filtersOpen)}>
@@ -458,22 +461,27 @@ function App(){
             <span><strong>Filtros</strong><small>{scopeName(f)} · {f.year} · {f.level||'Todos os níveis'}</small></span>
             <ChevronDown size={18} aria-hidden="true"/>
           </button>
-          <div id="filtros-analise" className={'filters '+(filtersOpen?'filters-open':'')}>
-          <div className="filter-icon" title="Filtros de análise"><SlidersHorizontal size={19}/></div>
-          <Select label="Região" value={f.region} options={[[ '', 'Brasil'],...regions]} onChange={region=>setFilters({...f,region,uf:'',city:''})}/>
-          <Select label="UF" value={f.uf} options={[[ '', 'Todas as UFs'],...placesInRegion.map(p=>p[1])]} onChange={uf=>setFilters({...f,uf,city:''})}/>
-          <Select label="Município" value={f.city} options={[[ '', 'Todos os municípios'],...cities]} onChange={city=>setFilters({...f,city})}/>
-          <Select label="Nível de ensino" value={f.level} options={[[ '', 'Todos os níveis'],...levels]} onChange={level=>setFilters({...f,level})}/>
-          <Select label="Ano" value={f.year} options={[...years].reverse()} onChange={year=>setFilters({...f,year:Number(year)})}/>
-          <button className="reset" onClick={()=>setFilters(defaults)}><RotateCcw size={15}/> Limpar</button>
+          <div className="filter-reveal" data-open={filtersOpen}>
+            <div className="filter-reveal-inner">
+              <div id="filtros-analise" className="filters">
+                <div className="filter-icon" title="Filtros de análise"><SlidersHorizontal size={19}/></div>
+                <Select label="Região" value={f.region} options={[[ '', 'Brasil'],...regions]} onChange={region=>setFilters({...f,region,uf:'',city:''})}/>
+                <Select label="UF" value={f.uf} options={[[ '', 'Todas as UFs'],...placesInRegion.map(p=>p[1])]} onChange={uf=>setFilters({...f,uf,city:''})}/>
+                <Select label="Município" value={f.city} options={[[ '', 'Todos os municípios'],...cities]} onChange={city=>setFilters({...f,city})}/>
+                <Select label="Nível de ensino" value={f.level} options={[[ '', 'Todos os níveis'],...levels]} onChange={level=>setFilters({...f,level})}/>
+                <Select label="Ano" value={f.year} options={[...years].reverse()} onChange={year=>setFilters({...f,year:Number(year)})}/>
+                <button className="reset" onClick={()=>setFilters(defaults)}><RotateCcw size={15}/> Limpar</button>
+              </div>
+            </div>
           </div>
         </section>}
         {!valid&&<Empty>A validação da base identificou inconsistências.</Empty>}
         {valid&&page()}
         <footer className="data-footer"><Database size={14}/><span>{source} · {f.year} · {rows.length} instituições no recorte · Cobertura parcial</span><span className="coverage-note">Categorias de ensino exclusivas na demonstração</span></footer>
       </main>
-      <nav className="mobile-dock" aria-label="Navegação rápida">
-        {routes.filter(([url])=>dockPaths.includes(url)).map(([url,name,Icon])=>
+      <nav className="mobile-dock" aria-label="Navegação rápida" style={dockStyle}>
+        <span className="dock-lens" aria-hidden="true"><i/></span>
+        {dockRoutes.map(([url,name,Icon])=>
           <a key={url} aria-current={path===url?'page':undefined} href={withContext(url)} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(url)}}}>
             <span className="dock-icon"><Icon size={21} aria-hidden="true"/></span><span>{name}</span>
           </a>)}
