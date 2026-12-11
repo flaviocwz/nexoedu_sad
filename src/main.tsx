@@ -1,6 +1,6 @@
 import {Fragment,StrictMode,useCallback,useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Activity,ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,BookOpen,BrainCircuit,Building2,CalendarDays,ChartNoAxesCombined,ChevronDown,ChevronRight,CircleHelp,Database,Download,FileText,FlaskConical,GraduationCap,House,Info,Layers3,Lightbulb,MapPin,Menu,Printer,RotateCcw,Search,Settings,SlidersHorizontal,TriangleAlert,Users,Wrench,X} from 'lucide-react'
+import {Activity,ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,BookOpen,BrainCircuit,Building2,CalendarDays,ChartNoAxesCombined,ChevronDown,ChevronRight,CircleHelp,Database,Download,FileText,FlaskConical,GraduationCap,House,Info,Layers3,Lightbulb,MapPin,Ellipsis,Printer,RotateCcw,Search,Settings,SlidersHorizontal,TriangleAlert,Users,Wrench,X} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 import type {ReactNode} from 'react'
 import {defaults,criteria,detect,initialLimits,levels,localRepository,observations,places,regions,resources,source,summarize,validate,years} from './domain'
@@ -49,12 +49,12 @@ function Table({heads,children}:{heads:string[];children:ReactNode}) {
 function Empty({children='Nenhum resultado para este recorte.'}:{children?:ReactNode}){return <div className="empty"><Info size={21}/><p>{children}</p></div>}
 function Metrics({rows,prior}:{rows:Row[];prior:Row[]}){
   const m=summarize(rows),p=summarize(prior)
-  const change=p.enrolled?(m.enrolled-p.enrolled)/p.enrolled*100:null
-  const delta=m.dropout.value!==null&&p.dropout.value!==null?m.dropout.value-p.dropout.value:null
+  const change=p.enrolled?Math.round((m.enrolled-p.enrolled)/p.enrolled*1000)/10:null
+  const delta=m.dropout.value!==null&&p.dropout.value!==null?Math.round((m.dropout.value-p.dropout.value)*10)/10:null
   return <div className="metrics">
-    <Metric label="Matrículas" value={number(m.enrolled)} icon={GraduationCap} color="blue" detail={change===null?'Total do recorte':signed(change)+'% vs. ano anterior'} positive={change===null?undefined:change>=0} direction={change===null||change===0?undefined:change>0?'up':'down'}/>
+    <Metric label="Matrículas" value={number(m.enrolled)} icon={GraduationCap} color="blue" detail={change===null?'Total do recorte':signed(change)+'% vs. ano anterior'} positive={change===null||change===0?undefined:change>0} direction={change===null||change===0?undefined:change>0?'up':'down'}/>
     <Metric label="Instituições" value={number(m.units)} icon={Building2} color="sky" detail="Unidades na amostra"/>
-    <Metric label="Taxa de evasão" value={pct(m.dropout.value)} icon={ChartNoAxesCombined} color="mint" detail={delta===null?'Coorte anual simulada':signed(delta)+' p.p. vs. ano anterior'} positive={delta===null?undefined:delta<=0} direction={delta===null||delta===0?undefined:delta>0?'up':'down'}/>
+    <Metric label="Taxa de evasão" value={pct(m.dropout.value)} icon={ChartNoAxesCombined} color="mint" detail={delta===null?'Coorte anual simulada':signed(delta)+' p.p. vs. ano anterior'} positive={delta===null||delta===0?undefined:delta<0} direction={delta===null||delta===0?undefined:delta>0?'up':'down'}/>
     <Metric label="Taxa de retenção" value={pct(m.retained.value)} icon={Users} color="purple" detail="Coorte anual simulada"/>
   </div>
 }
@@ -336,6 +336,7 @@ function App(){
   const [location,setLocation]=useState(window.location.pathname+window.location.search)
   const [profile,setProfileState]=useState(profiles[0])
   const [mobile,setMobile]=useState(false)
+  const [filtersOpen,setFiltersOpen]=useState(false)
   const menuRef=useRef<HTMLElement>(null)
   const menuToggleRef=useRef<HTMLButtonElement>(null)
   const menuCloseRef=useRef<HTMLButtonElement>(null)
@@ -361,10 +362,10 @@ function App(){
   const go=(path:string)=>{
     const next=withContext(path)
     if(window.location.pathname+window.location.search!==next)window.history.pushState(null,'',next)
-    setLocation(next);setMobile(false);window.scrollTo(0,0)
+    setLocation(next);setMobile(false);setFiltersOpen(false);window.scrollTo(0,0)
   }
   useEffect(()=>{
-    const pop=()=>{setLocation(window.location.pathname+window.location.search);setMobile(false)}
+    const pop=()=>{setLocation(window.location.pathname+window.location.search);setMobile(false);setFiltersOpen(false)}
     window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)
   },[])
   useEffect(()=>{
@@ -382,6 +383,11 @@ function App(){
     setProfileState(next)
     if((next==='Sociedade'&&!publicPaths.includes(path))||(next==='Instituição de ensino'&&!institutionPaths.includes(path))||(next==='Pesquisador'&&path==='/configuracoes'))go('/')
   }
+  const dockPaths=([
+    '/',allowed.includes('/territorios')?'/territorios':'/estudantes',
+    allowed.includes('/simulador')?'/simulador':'/indicadores',
+    allowed.includes('/relatorios')?'/relatorios':'/estudantes',
+  ]).filter((url,index,items)=>allowed.includes(url)&&items.indexOf(url)===index)
   const rows=localRepository.read(f),prior=localRepository.read({...f,year:f.year-1})
   const placesInRegion=places.filter(p=>!f.region||p[0]===f.region)
   const cities=placesInRegion.filter(p=>!f.uf||p[1]===f.uf).flatMap(p=>p.slice(2))
@@ -435,14 +441,24 @@ function App(){
       <div className="sidebar-footer"><span className="status-dot"/><div><strong>Ambiente demonstrativo</strong><small>NexoEdu · Base v2.0</small></div></div>
     </aside>
     <div className="workspace" inert={mobile}>
-      <header className="topbar"><div className="breadcrumb"><button ref={menuToggleRef} className="icon-button menu-toggle" aria-label="Abrir menu" aria-controls="menu-lateral" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Menu size={22}/></button><House size={16}/><span>NexoEdu</span><ChevronRight size={14}/><strong>{route?.[1]??'Página indisponível'}</strong></div>
+      <header className="topbar">
+        <div className="breadcrumb"><House size={16}/><span>NexoEdu</span><ChevronRight size={14}/><strong>{route?.[1]??'Página indisponível'}</strong></div>
+        <a className="mobile-brand" href={withContext('/')} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('/')}}}>
+          <span className="brand-icon" aria-hidden="true"><i/><i/><i/></span><strong>Nexo<em>Edu</em></strong>
+        </a>
         <div className="top-actions"><button className="icon-button help-button" onClick={()=>setHelp(!help)} aria-label="Sobre os dados" aria-expanded={help}><CircleHelp size={20}/></button><div className="profile-control"><div className="avatar">{profile.split(' ').slice(0,2).map(p=>p[0]).join('').toUpperCase()}</div><Select label="Perfil demonstrativo" value={profile} options={profiles} onChange={changeProfile}/></div></div>
       </header>
       {help&&<div className="help-popover" role="status"><strong>Sobre os dados</strong><p>Os indicadores usam uma amostra sintética com instituições fictícias nas 27 UFs. Os perfis alteram o menu da demonstração.</p></div>}
       <main id="conteudo" tabIndex={-1}>
         <div className="page-heading"><div><h1>{route?.[3]??'Página indisponível'}</h1><p>{route?.[4]}</p></div><Badge tone="demo"><FlaskConical size={15}/> Amostra simulada · 27 UFs</Badge></div>
         {path==='/'&&<p className="active-scope"><MapPin size={15}/> {scopeName(f)} <span>·</span> {f.year} <span>·</span> {f.level||'Todos os níveis'}</p>}
-        {route&&allowed.includes(route[0])&&path!=='/configuracoes'&&<div className="filters" aria-label="Filtros de análise">
+        {route&&allowed.includes(route[0])&&path!=='/configuracoes'&&<section className="filter-section" aria-label="Filtros de análise">
+          <button className="mobile-filter-toggle" aria-expanded={filtersOpen} aria-controls="filtros-analise" onClick={()=>setFiltersOpen(!filtersOpen)}>
+            <span className="filter-glyph"><SlidersHorizontal size={19} aria-hidden="true"/></span>
+            <span><strong>Filtros</strong><small>{scopeName(f)} · {f.year} · {f.level||'Todos os níveis'}</small></span>
+            <ChevronDown size={18} aria-hidden="true"/>
+          </button>
+          <div id="filtros-analise" className={'filters '+(filtersOpen?'filters-open':'')}>
           <div className="filter-icon" title="Filtros de análise"><SlidersHorizontal size={19}/></div>
           <Select label="Região" value={f.region} options={[[ '', 'Brasil'],...regions]} onChange={region=>setFilters({...f,region,uf:'',city:''})}/>
           <Select label="UF" value={f.uf} options={[[ '', 'Todas as UFs'],...placesInRegion.map(p=>p[1])]} onChange={uf=>setFilters({...f,uf,city:''})}/>
@@ -450,11 +466,21 @@ function App(){
           <Select label="Nível de ensino" value={f.level} options={[[ '', 'Todos os níveis'],...levels]} onChange={level=>setFilters({...f,level})}/>
           <Select label="Ano" value={f.year} options={[...years].reverse()} onChange={year=>setFilters({...f,year:Number(year)})}/>
           <button className="reset" onClick={()=>setFilters(defaults)}><RotateCcw size={15}/> Limpar</button>
-        </div>}
+          </div>
+        </section>}
         {!valid&&<Empty>A validação da base identificou inconsistências.</Empty>}
         {valid&&page()}
         <footer className="data-footer"><Database size={14}/><span>{source} · {f.year} · {rows.length} instituições no recorte · Cobertura parcial</span><span className="coverage-note">Categorias de ensino exclusivas na demonstração</span></footer>
       </main>
+      <nav className="mobile-dock" aria-label="Navegação rápida">
+        {routes.filter(([url])=>dockPaths.includes(url)).map(([url,name,Icon])=>
+          <a key={url} aria-current={path===url?'page':undefined} href={withContext(url)} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(url)}}}>
+            <span className="dock-icon"><Icon size={21} aria-hidden="true"/></span><span>{name}</span>
+          </a>)}
+        <button ref={menuToggleRef} aria-label="Abrir menu" aria-controls="menu-lateral" aria-expanded={mobile} className={!dockPaths.includes(path)&&route?'is-current':''} onClick={()=>setMobile(true)}>
+          <span className="dock-icon"><Ellipsis size={22} aria-hidden="true"/></span><span>Mais</span>
+        </button>
+      </nav>
     </div>
   </div>
 }
